@@ -5,7 +5,6 @@ answers for the Codex paper's arXiv id with the DOI and title of another paper."
 import json
 from pathlib import Path
 
-import pytest
 
 from acadus_kb import metadata
 from acadus_kb.acquire import acquire_paper, load_attempts

@@ -102,6 +102,7 @@ allowed_domains = ["example.org"]
 session_secret_env = "ACADUS_SESSION_SECRET"
 session_hours = 168
 import_dirs = []
+mcp_cache_size = 64
 job_database_url = ""
 job_database_url_env = ""
 
@@ -175,6 +176,7 @@ allowed_remote_prefixes = ["https://github.com/JetBrains-Research/"]
 | `server.session_secret_env` | `ACADUS_SESSION_SECRET` | The key that signs browser cookies (at least 16 characters). Required in `oidc` mode; elsewhere a missing key means a random one per process, and sessions end at restart |
 | `server.session_hours` | `168` | How long a browser session lasts |
 | `server.import_dirs` | `[]` | Folders the HTTP API may import KBs from. The CLI can import from anywhere |
+| `server.mcp_cache_size` | `64` | Built MCP servers kept in memory for `/kb/<slug>/mcp`, one per KB, role, user, and token scope; at least 1 |
 | `server.job_database_url` | empty | The database URL job processes use, for a role limited to the overlay tables ([Jobs](#a-database-role-for-jobs)). Empty: the server's own |
 | `server.job_database_url_env` | empty | Read that URL from this variable instead |
 | `auth.mode` | `token` | `oidc`, `header`, or `token` (below) |
@@ -488,7 +490,12 @@ caller's role: readers get the read tools and `mark`, contributors also
 `propose`; a read-only token gets no write tools. A KB the caller cannot
 read, or one outside a KB-scoped token, is 404. The transport is stateless
 (each request stands alone), so there is no server-side session to take
-over.
+over. The server builds the MCP server (the tools and the list of the KB's
+`kb://` files) once per KB, role, user, and token scope, and reuses it until
+the KB's HEAD, its index file, or its `acadus-kb.toml` changes; a commit by a
+sync, a decision, or a `propose` call makes the next request rebuild it.
+`server.mcp_cache_size` (default 64) bounds how many are kept, least recently
+used first out.
 
 ```sh
 export ACADUS_PAT=acadus_pat_...      # from My tokens; limit it to the KB, read-only for reading

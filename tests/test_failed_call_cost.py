@@ -7,7 +7,7 @@ import sys
 import fake_anthropic as fa
 import pytest
 from fake_openai import FakeOpenAI
-from test_cards import SPECS, add_papers
+from test_cards import add_papers
 from test_provider import FAKE, SCHEMA as CLI_SCHEMA
 
 from acadus_kb.config import Config

@@ -33,6 +33,7 @@ allowed_domains = []                   # email domains that may sign in; ["*"] a
 session_secret_env = "ACADUS_SESSION_SECRET"
 session_hours = 168
 import_dirs = []                       # folders the HTTP API may import KBs from (the CLI may import any)
+mcp_cache_size = 64                    # built MCP servers kept in memory, one per KB, role, user, and token scope
 job_database_url = ""                  # optional: a database role for job processes limited to the overlay tables
 job_database_url_env = ""              # or read that URL from this variable
 
@@ -154,6 +155,7 @@ class ServerConfig:
     session_secret_env: str = "ACADUS_SESSION_SECRET"
     session_hours: float = 168
     import_dirs: list[Path] = field(default_factory=list)
+    mcp_cache_size: int = 64
     job_database_url: str = ""
     job_database_url_env: str = ""
     mode: str = "token"
@@ -324,6 +326,7 @@ def from_dict(data: dict, base: Path | None = None, path: Path | None = None) ->
         session_hours=float(srv.get("session_hours", 168)),
         import_dirs=[(Path(p).expanduser() if Path(p).expanduser().is_absolute() else base / p).resolve()
                      for p in _str_list(srv.get("import_dirs"), "server.import_dirs")],
+        mcp_cache_size=int(srv.get("mcp_cache_size", 64)),
         job_database_url=str(srv.get("job_database_url") or ""),
         job_database_url_env=str(srv.get("job_database_url_env") or ""),
         mode=str(auth.get("mode") or "token"),
@@ -397,6 +400,8 @@ def validate(cfg: ServerConfig) -> None:
         raise KBError("auth.mode = \"header\" needs auth.proxy_secret_env")
     if cfg.pat_default_days < 1 or cfg.pat_max_days < cfg.pat_default_days:
         raise KBError("auth.pat_default_days must be at least 1 and at most auth.pat_max_days")
+    if cfg.mcp_cache_size < 1:
+        raise KBError("server.mcp_cache_size must be at least 1")
     if cfg.session_hours <= 0:
         raise KBError("server.session_hours must be positive")
     if cfg.pat_max_per_user < 1 or cfg.login_rate_per_minute < 1:

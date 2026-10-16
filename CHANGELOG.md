@@ -520,6 +520,9 @@ M11a fixes and polish (multi-tenancy work).
   (new, default 60) wait and go out together, with a final push guaranteed after the last change
   and at shutdown. A failed push is written to the audit log as `export.failed` and never fails the
   request.
+- Hosted MCP performance: `/kb/<slug>/mcp` builds the MCP server and lists the KB's files once per
+  KB, role, user, layer selection, tool set, and token scope, then reuses it until the KB's HEAD,
+  index file, or config file changes. `server.mcp_cache_size` (new, default 64) bounds the cache.
 
 ## 1.1.0 (2026-10-04)
 
