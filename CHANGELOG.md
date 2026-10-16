@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+CI and the test suite run in parallel: `pytest -n auto` (pytest-xdist), scenario fixtures built once per run, Postgres variants only in the Python 3.13 job, and a `slow` marker (see `CONTRIBUTING.md`).
+
 The org scenario (milestone 11, item 1). See `docs/teams.md#tested-scenario`.
 
 - `tests/test_org_scenario.py` builds an organization shaped like JetBrains Research on a real
