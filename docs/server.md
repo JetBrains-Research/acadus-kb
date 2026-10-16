@@ -154,6 +154,7 @@ model_ask = "claude-opus-5-5"
 
 [export]
 branch = "main"
+debounce_s = 60
 token_env = "ACADUS_EXPORT_TOKEN"
 token_user = "x-access-token"
 ssh_key_file = ""
@@ -205,6 +206,7 @@ allowed_remote_prefixes = ["https://github.com/JetBrains-Research/"]
 | `provider.extra_headers` | `{}` | Headers sent with every model request. The table replaces the KB's own `provider.extra_headers`, empty or not, so a KB cannot add a header to the server's endpoint. The values sit in this file and are removed from job output; put a secret in `provider.base_url_env` instead |
 | `limits.ask_max_turns`, `limits.ask_budget_usd`, `limits.ask_timeout_s` | unset | Ceilings for Ask on hosted KBs. The effective value is the smaller of the ceiling and the KB's `web.ask_max_turns`, `web.ask_budget_usd`, or `web.ask_timeout_s` (the KB's default when it sets none). Unset means no ceiling. Each must be positive |
 | `export.branch` | `main` | The branch pushed to when a KB names none |
+| `export.debounce_s` | `60` | At most one push per KB per this many seconds for commits made in the server process; the last change is always pushed. `0` pushes after every change |
 | `export.token_env` | `ACADUS_EXPORT_TOKEN` | HTTPS remotes: a token sent as basic auth with `export.token_user` |
 | `export.token_user` | `x-access-token` | The user name that goes with the token (GitHub's convention) |
 | `export.ssh_key_file` | empty | SSH remotes: a deploy key file, for example a mounted secret |
@@ -355,8 +357,8 @@ web UI described in [web-ui.md](web-ui.md), with these differences:
   notes and reading state. The audit log records who asked and what it
   cost, never the question.
 - Proposal decisions, team notes, and proposals filed over MCP are
-  committed to the KB's git repository, so the snapshot and the next export
-  carry them.
+  committed to the KB's git repository, so the snapshot carries them, and
+  exported to the KB's remote after a short debounce ([Git export](#git-export)).
 
 ![A paper with team notes and my notes](images/paper-notes.png)
 
@@ -785,6 +787,17 @@ committed, for example), the worker pushes `HEAD` to the remote's branch
 (`export_branch`, else `export.branch`). The outcome is stored on the job as
 `export_status` (`pushed`, `failed`, or `none` when no remote is set) and
 `export_error`, which maintainers see; a failed push never fails the job.
+
+Commits the server makes itself (a proposal decision, a team-notes edit, a
+proposal or contribution filed over MCP or the API) are exported too, but not
+one push each. The first change after a quiet period pushes at once, in the
+background; further changes inside `export.debounce_s` (default 60 seconds)
+of that push wait and go out together when the window ends, so a KB is pushed
+at most once per `export.debounce_s` and the last change always reaches the
+remote. A change still waiting when the server stops is pushed during
+shutdown. A push that fails has no job row to hold its error, so it is written
+to the audit log as `export.failed` (target the KB's slug, with the error and
+`source: web-commit`); the request that made the change is not affected.
 
 Only a server admin sets a KB's export remote (`PUT /kb/<slug>/api/export`,
 `PATCH /api/admin/kbs/<slug>`, or `server kb export`), because the server's

@@ -514,6 +514,12 @@ M11a fixes and polish (multi-tenancy work).
   cannot add headers to the server's endpoint), and a new `[limits]` table with `ask_max_turns`,
   `ask_budget_usd`, and `ask_timeout_s` caps what a hosted KB's `web.ask_*` keys allow (the
   effective value is the smaller of the two).
+- Git export after in-process commits: proposal decisions, team-notes edits, and proposals or
+  contributions filed over MCP or the API on a hosted KB now trigger the KB's export, debounced.
+  The first change after a quiet period pushes in the background; changes inside `export.debounce_s`
+  (new, default 60) wait and go out together, with a final push guaranteed after the last change
+  and at shutdown. A failed push is written to the audit log as `export.failed` and never fails the
+  request.
 
 ## 1.1.0 (2026-10-04)
 

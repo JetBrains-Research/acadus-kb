@@ -89,6 +89,7 @@ model_ask = "claude-opus-5-5"
 
 [export]
 branch = "main"
+debounce_s = 60                        # commits made in the server (decisions, notes) push at most once per KB per this many seconds
 token_env = "ACADUS_EXPORT_TOKEN"      # HTTPS remotes: a token sent as basic auth
 token_user = "x-access-token"
 ssh_key_file = ""                      # SSH remotes: a deploy key file (a mounted secret)
@@ -178,6 +179,7 @@ class ServerConfig:
     limit_ask_budget_usd: float | None = None
     limit_ask_timeout_s: float | None = None
     export_branch: str = "main"
+    export_debounce_s: float = 60
     export_token_env: str = "ACADUS_EXPORT_TOKEN"
     export_token_user: str = "x-access-token"
     export_ssh_key_file: str = ""
@@ -361,6 +363,7 @@ def from_dict(data: dict, base: Path | None = None, path: Path | None = None) ->
         limit_ask_budget_usd=float(limits["ask_budget_usd"]) if limits.get("ask_budget_usd") is not None else None,
         limit_ask_timeout_s=float(limits["ask_timeout_s"]) if limits.get("ask_timeout_s") is not None else None,
         export_branch=str(export.get("branch") or "main"),
+        export_debounce_s=float(export.get("debounce_s", 60)),
         export_token_env=str(export.get("token_env", "ACADUS_EXPORT_TOKEN")),
         export_token_user=str(export.get("token_user") or "x-access-token"),
         export_ssh_key_file=str(export.get("ssh_key_file") or ""),
@@ -415,6 +418,8 @@ def validate(cfg: ServerConfig) -> None:
     for name in (p.api_key_env, p.base_url_env, *cfg.job_pass_env):
         if name and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise KBError(f"{name!r} is not an environment variable name")
+    if cfg.export_debounce_s < 0:
+        raise KBError("export.debounce_s must not be negative")
     for prefix in cfg.export_allowed_prefixes:
         check_remote_prefix(prefix)
 

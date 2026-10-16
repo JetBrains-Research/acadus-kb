@@ -107,6 +107,8 @@ class Server:
         self.oidc = OIDC(cfg, self.db, self.signer) if cfg.mode == "oidc" else None
         self.worker = Worker(cfg, self.db, worker_command)
         self.worker.recover()
+        from .export import exporter
+        self.exporter = exporter(cfg, self.db)
         from . import contrib
         self.worker.after_job = lambda kb_id: contrib.after_job(self, kb_id)
         self.hub = web.Hub()                                   # Ask streams
@@ -795,6 +797,7 @@ def build_app(cfg, db: D.DB | None = None, worker_command: list[str] | None = No
     async def lifespan(app):
         yield
         await run_in_threadpool(W.shutdown)
+        await run_in_threadpool(srv.exporter.flush)   # the last change before a stop still reaches the remote
 
     app = Starlette(routes=routes, lifespan=lifespan)
     app.state.server = srv
