@@ -90,11 +90,37 @@ and lists every staged item that may already be in the knowledge base:
 - **Possible duplicate** (similar titles otherwise): shown for information;
   Add as new is preselected.
 
+- **A card may already exist** (the paper cache has a card for another text
+  of the same work, for example an arXiv v1 when you add v3, or a preprint when
+  you add the journal version): the plan names the relation in words, shows the
+  two titles, how alike the texts are, how many of the cached card's quotes
+  your text will have to contain, who carded it and when, and what reusing
+  it saves. Choose **Reuse this card**, **Card it fresh**, or **Different
+  paper**. Without a choice, the paper waits for your decision in Review under
+  `cache.near_hit = "ask"`, and nothing is paid for it. Similarity and quotes
+  are checked once the text is fetched; the plan says so.
+
+![A near hit on the Drop page](images/near-hit-drop.png)
+
 Run sync starts `acadus-kb add` with your choices and streams its stages
 and model calls. When it finishes, each new paper's "What's new here"
-headline is listed.
+headline is listed, with how many cards the cache supplied and how many
+papers wait for your decision.
 
 ![Drop](images/drop.png)
+
+A paper that has text and no card yet shows its near hits on its page, above
+the delta, with the same fields and the same three choices:
+
+![The Source panel with a near hit](images/near-hit-source.png)
+
+In Review, a `reuse-card` proposal shows the same block, with Approve and
+Reject:
+
+![A reuse-card proposal in Review](images/near-hit-review.png)
+
+What each answer does, the fields, and the policies are in
+[paper-cache.md](paper-cache.md#choosing-in-the-web-ui).
 
 ## Healing a paper
 
@@ -212,6 +238,11 @@ knowledge base at `/kb/<slug>/`, behind its own sign-in. What changes:
   `/api/me` as `X-CSRF-Token`.
 - The footer shows the server's provider and model and the knowledge base's
   address, not a folder path.
+- Hosted knowledge bases use the server's paper cache without any setting.
+  Choosing on a near hit in a paper's Source panel needs the maintainer role
+  (readers and contributors see the hit); choices on the Drop page need the
+  contributor role. The rail links to the server's Ledger page
+  ([server.md](server.md#ledger)).
 
 ## JSON API
 
@@ -236,13 +267,15 @@ contributions ([server.md](server.md#contributions)).
 | `POST /api/pull` | `{name}` (or `{}` for every upstream): start `acadus-kb pull`; returns a stream id |
 | `POST /api/copy` | `{ref}` with `ref` as `upstream:paper_id`: start `acadus-kb copy` and return a stream id. With `{ref, plan: true}` it returns the plan at once: whether the card comes from the upstream, what a fresh card would cost, or that the paper is already here |
 | `GET /api/source/{id}` | A paper's text status, its last acquire log, and the card cost estimate |
+| `GET /api/near-hits/{id}` | The paper cache's near hits for a paper (each with the relation, versions, similarity, quote survival, who carded it, and the `reuse-card` proposal behind it, if any), and the paper's open `reuse-card` proposals. `hits` is empty when no cache is configured or `cache.near_hit` is `off` |
+| `POST /api/near-hits/{id}` | `{key, choice}` with `choice` `reuse`, `fresh`, or `different`: files the `reuse-card` proposal if the sync has not, then approves (`reuse`) or rejects it |
 | `GET /api/proposals` | Open and recently resolved proposals. An open contribution also has `contribution`: `contributor`, `kind`, `item`, `existing` (the paper or entry it would merge into), and for a paper `card` (`action`: `reuse`, `contributed`, `pay`, or `keep`, with `reason` and `estimate_usd`), `claims`, `concepts`, `challenges`, `model`, `has_pdf`, `team_notes`; for a concept `links` (each parent and its slug here, or null) |
 | `POST /api/proposals/{id}/approve`, `.../reject` | Decide a proposal (`{note}`; `{choice: {target: SLUG}}` places a contributed concept or answers a `remap`) |
 | `POST /api/mark` | `{paper_id, status, layer}`. In a shared knowledge base the status is the signed-in user's (`serve web --user EMAIL`); `/api/papers`, `/api/get/{id}`, `/api/queue`, and `/api/overview` then show that user's reading state |
 | `POST /api/inbox` | Upload one file (multipart `file`) into `inbox/` |
 | `POST /api/unstage` | Remove a staged inbox file (`{path}`) |
-| `POST /api/plan` | `{items}`: the plan, its cost, and possible duplicates |
-| `POST /api/jobs` | `{items, decisions}`: start `acadus-kb add`; returns a stream id |
+| `POST /api/plan` | `{items}`: the plan, its cost, possible duplicates, and `near_hits` (each with the `item` it belongs to and the `origin` a choice refers to) |
+| `POST /api/jobs` | `{items, decisions}`: start `acadus-kb add`; returns a stream id. `decisions` maps a duplicate's origin to `skip`, `add`, or `attach:<paper id>`, and `near:<origin>` to `reuse`, `fresh`, or `different` |
 | `POST /api/heal` | `{paper_id, action, value}` with action `retry`, `pdf`, `doi`, `arxiv`, `url`, or `text`; returns a stream id |
 | `POST /api/heal-upload` | Upload a PDF for a heal (multipart `file`); returns its name for `action: pdf` |
 | `POST /api/retry-failed` | Start `acadus-kb sync --retry-failed`; returns a stream id |
