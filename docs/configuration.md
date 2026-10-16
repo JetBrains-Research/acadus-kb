@@ -252,7 +252,7 @@ license = "https://w3id.org/sssom/license/unspecified"
 | Key | Default | Meaning |
 |---|---|---|
 | `mappings.auto` | `true` | After `acadus-kb pull` fetched something new from an upstream, run `mappings suggest` for it: lexical matches are free, and the model calls are light ones. `false` leaves suggestions to the command. `pull --offline` never suggests |
-| `mappings.auto_budget_usd` | `0.25` | The most that the run after a pull may spend |
+| `mappings.auto_budget_usd` | `0.25` | The most that the run after a pull may spend, for each upstream the pull fetched |
 | `mappings.min_confidence` | `0.5` | The model's matches below this confidence are dropped |
 | `mappings.candidates` | `8` | Upstream entries shown to the model with each of yours |
 | `mappings.batch` | `30` | Entries per model call, at most 30 |
