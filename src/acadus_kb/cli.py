@@ -423,10 +423,13 @@ def cmd_serve(args) -> dict:
         serve(_kb(args), user=_user(args))
     elif args.what == "web":
         from .web import serve
-        serve(_kb(args), host=args.host, port=args.port, open_browser=args.open,
+        serve(_kb(args), host=args.host, port=args.port or 8421, open_browser=args.open,
               token=args.token, user=_user(args))
+    elif args.what == "server":
+        from .server.cli import serve
+        serve(args)
     else:
-        raise KBError("usage: acadus-kb serve mcp | serve web")
+        raise KBError("usage: acadus-kb serve mcp | serve web | serve server")
     return {"status": "success"}
 
 
@@ -668,10 +671,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--note")
     s.set_defaults(func=cmd_proposals)
 
-    s = sub.add_parser("serve", help="serve mcp: the MCP server on stdio; serve web: the local web UI")
-    s.add_argument("what", choices=["mcp", "web"])
-    s.add_argument("--host", default="127.0.0.1", help="web: bind address (0.0.0.0 only inside a container)")
-    s.add_argument("--port", type=int, default=8421)
+    s = sub.add_parser("serve", help="serve mcp: the MCP server on stdio; serve web: the local web UI; "
+                                     "serve server: the org server")
+    s.add_argument("what", choices=["mcp", "web", "server"])
+    s.add_argument("--host", default="127.0.0.1", help="web, server: bind address (0.0.0.0 only inside a container)")
+    s.add_argument("--port", type=int, help="web: default 8421; server: default 8480")
+    s.add_argument("--config", help="server: server.toml (default: $ACADUS_SERVER_CONFIG, else ./server.toml)")
     s.add_argument("--token", help="web: API token; default is a random one, or ACADUS_WEB_TOKEN")
     s.add_argument("--open", action="store_true", help="web: open the browser")
     _user_option(s, "shared KB: whose reading state and notes the server shows and changes")
@@ -715,6 +720,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("update-assets", help="copy packaged prompts and schemas into the knowledge base")
     s.add_argument("--force", action="store_true", help="overwrite local edits")
     s.set_defaults(func=cmd_update_assets)
+
+    from .server.cli import add_parser as add_server_parser, cmd_server
+    add_server_parser(sub, cmd_server)
     return p
 
 
