@@ -51,14 +51,24 @@ def scrub_url(text: str, *urls: str) -> str:
     return text
 
 
+# Thinking tokens count against `max_tokens`, so the default leaves room for a
+# card written at `effort_card = "high"`.
+DEFAULT_MAX_OUTPUT_TOKENS = 64000
+
+
 class ProviderError(RuntimeError):
     """A failed call. `fatal` marks errors no retry can fix (no binary, no
-    login, a bad key), so a stage stops starting new calls."""
+    login, a bad key), so a stage stops starting new calls. `usage` is what
+    the failed call was billed for, when it reached the model (a reply cut
+    off, refused, or invalid after repair is still billed): tokens and, when
+    known, cost, summed over every attempt that was billed."""
 
-    def __init__(self, message: str, attempts: list[dict] | None = None, fatal: bool = False):
+    def __init__(self, message: str, attempts: list[dict] | None = None, fatal: bool = False,
+                 usage: "Usage | None" = None):
         super().__init__(message)
         self.attempts = attempts or []
         self.fatal = fatal
+        self.usage = usage
 
 
 @dataclass
@@ -77,6 +87,21 @@ class Usage:
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
+
+
+def add_usage(total: Usage | None, u: Usage | None) -> Usage | None:
+    """`total` plus `u`, in place; cost stays None until some attempt has one."""
+    if u is None:
+        return total
+    if total is None:
+        return u
+    total.input_tokens += u.input_tokens
+    total.output_tokens += u.output_tokens
+    total.cache_read_input_tokens += u.cache_read_input_tokens
+    total.cache_creation_input_tokens += u.cache_creation_input_tokens
+    if u.total_cost_usd is not None:
+        total.total_cost_usd = (total.total_cost_usd or 0.0) + u.total_cost_usd
+    return total
 
 
 @dataclass

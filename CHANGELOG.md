@@ -499,6 +499,17 @@ M11a fixes and polish (multi-tenancy work).
   OpenAlex work (W3177813494 answered for `arXiv:2107.03374` with another paper's DOI and title)
   from renaming a paper or changing its id. `docs/troubleshooting.md` explains how to repair a
   record that already has the mismatch.
+- `provider.max_output_tokens` now defaults to 64000 for `anthropic-sdk` and `openai-compatible`
+  (it was 16000, and thinking tokens count against it, so a card at `effort_card = "high"` could be
+  cut off). `anthropic-sdk` streams (`client.messages.stream` and `get_final_message()`) whenever
+  `max_tokens` is above the SDK's non-streaming threshold of 21333 tokens (or a model's lower
+  limit). The cut-off error still names `provider.max_output_tokens`. Existing configs that set the
+  key keep their value; configs that did not now allow longer, costlier replies up to that limit.
+- Failed calls that reached the model are billed in the run log. A reply that was cut off, refused,
+  or invalid after repair now records its tokens and computed cost (`ProviderError.usage`), adds
+  the cost to the run total, and counts against `--budget-usd`, for `anthropic-sdk`,
+  `openai-compatible`, and, where it reports cost, `claude-cli`. A `claude-cli` call that succeeds
+  on a retry includes the cost of the attempts before it. Failed batch entries carry their usage too.
 
 ## 1.1.0 (2026-10-04)
 

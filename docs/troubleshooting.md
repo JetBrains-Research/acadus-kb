@@ -60,8 +60,20 @@ validation message. A weaker model in `text` mode is the usual cause; try
 `tool` or `json_schema` if the endpoint supports them, or a larger model.
 
 **"the reply was cut off".** The output hit `provider.max_output_tokens`
-(default 16000). Thinking tokens count against it; raise it, or lower the
-effort.
+(default 64000; it was 16000 before 1.2, and a card at `effort_card = "high"`
+could run out). Thinking tokens count against it; raise it, or lower the
+effort. With `anthropic-sdk`, a limit above 21333 tokens streams the request
+(the SDK refuses long non-streaming requests); an endpoint that cannot stream
+needs a limit at or below that. The call was billed, and the run log records
+its tokens and cost.
+
+**A failed call shows a cost.** A call that reached the model and failed (cut
+off, refused, invalid after the repair turn) is billed by the provider. The run
+log entry has `ok: false`, the call's `usage` and `total_cost_usd`, the run's
+`cost_usd` includes it, and `--budget-usd` counts it. A call that failed before
+the model answered (an authentication error, a network error) costs nothing and
+shows `0`. For `claude-cli`, a retry that succeeds carries the cost of the
+attempts before it.
 
 **A 400 that names `reasoning_effort`.** The call is retried once without
 the field and the endpoint is remembered as not accepting it. To never send

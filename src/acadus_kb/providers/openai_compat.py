@@ -41,7 +41,7 @@ import time
 import jsonschema
 import requests
 
-from . import (ChatTurn, Provider, ProviderError, ToolCall, ToolResult, Usage, public_endpoint, scrub_url)
+from . import (DEFAULT_MAX_OUTPUT_TOKENS, ChatTurn, Provider, ProviderError, ToolCall, ToolResult, Usage, public_endpoint, scrub_url)
 
 RUNGS = ("json_schema", "tool", "text")
 MODES = ("auto", *RUNGS)
@@ -283,7 +283,7 @@ class OpenAICompatible(Provider):
         self.timeout = float(config.get("provider.timeout_s") or 600)
         self.retries = max(1, int(config.get("provider.retries") or 3))
         self.backoff = float(config.get("provider.retry_backoff_s", 2.0))
-        self.max_tokens = int(config.get("provider.max_output_tokens") or 16000)
+        self.max_tokens = int(config.get("provider.max_output_tokens") or DEFAULT_MAX_OUTPUT_TOKENS)
         self.send_effort = config.get("provider.send_effort", True) is not False
         self.stream_chat = config.get("provider.stream", True) is not False
         self.pricing = config.get("pricing") or {}
@@ -605,7 +605,12 @@ class OpenAICompatible(Provider):
                 attempts.append({"attempt": len(attempts) + 1, "rung": rung, "error": f"HTTP {e.status}: {e.message}"})
                 if i + 1 < len(rungs):
                     continue
-                raise ProviderError(f"the endpoint rejected the request in {rung} mode: {e.message}", attempts)
+                raise ProviderError(f"the endpoint rejected the request in {rung} mode: {e.message}", attempts,
+                                    usage=total[0])
+            except ProviderError as e:
+                # A reply that was cut off or invalid after repair was billed: carry what it cost.
+                e.usage = e.usage or total[0]
+                raise
             # A rung is remembered when the endpoint rejected a stronger one, or when
             # the top rung worked. A schema that merely cannot use strict mode skips
             # the top rung without saying anything about the endpoint.
@@ -616,7 +621,7 @@ class OpenAICompatible(Provider):
             usage.duration_ms = int((time.time() - started) * 1000)
             usage.model_usage = {**usage.model_usage, "structured": rung}
             return parsed, usage
-        raise ProviderError("no structured-output mode is available for this schema", attempts)
+        raise ProviderError("no structured-output mode is available for this schema", attempts, usage=total[0])
 
     # Chat (the Ask harness) -----------------------------------------------------------------
     supports_chat = True
