@@ -120,7 +120,12 @@ def _read_rel(kb, rel: str) -> str:
     rel = rel.lstrip("/")
     top = rel.split("/", 1)[0]
     target = (kb.root / rel).resolve()
-    if top not in RESOURCE_DIRS + ("registry",) or kb.root.resolve() not in target.parents or not target.is_file():
+    root = kb.root.resolve()
+    # The resolved path, not the one asked for, must sit in an allowed folder:
+    # `papers/../overlay/personal.sqlite` starts in `papers`.
+    allowed = RESOURCE_DIRS + ("registry",)
+    inside = target.relative_to(root).parts[0] in allowed if root in target.parents else False
+    if top not in allowed or not inside or not target.is_file():
         raise KBError(f"no knowledge base file {rel!r}")
     return target.read_text(encoding="utf-8")
 
