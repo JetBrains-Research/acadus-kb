@@ -9,7 +9,7 @@ from pathlib import Path
 CONFIG_NAME = "acadus-kb.toml"
 
 DEFAULTS: dict = {
-    "kb": {"name": "My field", "shard_papers_by_year": False},
+    "kb": {"name": "My field", "shard_papers_by_year": False, "kind": "personal"},
     "provider": {
         "kind": "claude-cli",
         "claude_bin": "claude",
@@ -128,6 +128,7 @@ TEMPLATE = """\
 [kb]
 name = "{name}"
 shard_papers_by_year = false
+kind = "personal"                  # personal | shared: where reading state and notes live
 
 [provider]
 kind = "claude-cli"                # claude-cli in v1; anthropic-sdk optional

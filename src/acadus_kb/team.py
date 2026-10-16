@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 
-OWNED = ["papers", "concepts", "challenges", "briefs", "registry", "proposals"]
+OWNED = ["papers", "concepts", "challenges", "briefs", "registry", "proposals", "overlay"]
 
 
 def _message(summary: dict) -> str:
