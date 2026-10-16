@@ -366,7 +366,7 @@ def start_job(kb, hub: Hub, argv: list[str], title: str, **meta) -> dict:
 def _small(summary: dict) -> dict:
     keep = ("paper_id", "text", "carded", "attempts", "duplicate_of", "merged_into", "promoted", "review_proposals",
             "complete", "proposals", "reason", "upstreams", "pruned", "upstream", "upstream_id", "card_from_upstream",
-            "card_note")
+            "card_note", "mappings")
     return {k: summary[k] for k in keep if k in summary}
 
 
@@ -685,7 +685,8 @@ def build_app(kb, token: str, user=None):
 
     def decide(request, body):
         pid, outcome = request.path_params["id"], request.path_params["outcome"]
-        res = approve(kb, pid, body.get("note")) if outcome == "approve" else reject(kb, pid, body.get("note"))
+        res = approve(kb, pid, body.get("note"), user=who(request), choice=body.get("choice")) if outcome == "approve" \
+            else reject(kb, pid, body.get("note"))
         return res
 
     async def healthz(request: Request):
