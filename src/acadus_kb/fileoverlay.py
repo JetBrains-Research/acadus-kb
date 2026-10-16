@@ -281,6 +281,45 @@ def migrate_sqlite(kb, backend: FileOverlayBackend, user: str | None = None) -> 
     return {"moved": moved, "left": left, "owner": owner}
 
 
+def move_to_sqlite(kb, sqlite, owner: str) -> int:
+    """Converting to a shared KB: the state kept in files on an upstream's
+    papers becomes `owner`'s rows in the SQLite overlay, and the files go (a
+    shared KB's overlay is never committed). Returns the number of papers."""
+    files = FileOverlayBackend(kb.root / OVERLAY_DIR, kb)
+    readings, notes = files.list_reading(None), files.list_notes(None)
+    for key, block in readings.items():
+        sqlite.set_reading(owner, key, block)
+    for key, text in notes.items():
+        sqlite.set_notes(owner, key, text)
+    focus = files.get_focus(None)
+    if focus:
+        sqlite.set_focus(owner, focus)
+    files.delete_user(None)
+    (kb.root / OVERLAY_DIR / FOCUS_FILE).unlink(missing_ok=True)
+    return len(readings)
+
+
+def move_from_sqlite(kb, sqlite, user: str) -> int:
+    """Converting to a personal KB: `user`'s rows for an upstream's papers
+    (keys `<layer>/<id>`) become the files of the new personal overlay."""
+    files = FileOverlayBackend(kb.root / OVERLAY_DIR, kb)
+    n = 0
+    for key, block in sqlite.list_reading(user).items():
+        try:
+            split_key(key)
+        except KBError:
+            continue
+        files.set_reading(None, key, block)
+        n += 1
+    for key, text in sqlite.list_notes(user).items():
+        try:
+            split_key(key)
+        except KBError:
+            continue
+        files.set_notes(None, key, text)
+    return n
+
+
 def for_personal_kb(kb, user=None) -> FileOverlayBackend:
     backend = FileOverlayBackend(kb.root / OVERLAY_DIR, kb)
     if personal.overlay_path(kb).exists():

@@ -429,7 +429,7 @@ def _strip_personal_state(root: Path) -> int:
             if recordtext.reading_block(text) is not None:
                 try:
                     new, _ = recordtext.swap_reading_for_added_at(text)
-                except KBError:   # an unusual record: drop the block and the date with it rather than keep either
+                except KBError:   # an unusual record: drop the block and the date, keeping neither
                     new = recordtext.drop_keys(text, ("reading", "added_at"))
             if recordtext.split_notes(new) is not None:
                 new = recordtext.with_notes(new, "")

@@ -153,11 +153,13 @@ def test_force_downloads_again(mine, hax, hub):
     assert hub.requests[-1]["if_none_match"] is None
 
 
-@pytest.mark.parametrize("status", [401, 404])
+@pytest.mark.parametrize("status", [401, 403, 404])
 def test_losing_access_marks_the_mirror_stale_and_keeps_it_readable(mine, hax, hub, status):
     pull(mine)
     if status == 401:
         hub.tokens.clear()
+    elif status == 403:
+        hub.override["hax"] = (403, {}, b"{}")
     else:
         hub.tokens[TOKEN] = {"other"}      # the token still works, but not for this KB
     res = pull(mine)
@@ -170,6 +172,7 @@ def test_losing_access_marks_the_mirror_stale_and_keeps_it_readable(mine, hax, h
     assert sel.names == ["local", "hax"] and "access was lost" in sel.warnings[0]
     # Access comes back: the next pull clears the mark.
     hub.tokens[TOKEN] = {"*"}
+    hub.override.clear()
     assert pull(mine)["upstreams"][0]["status"] in ("pulled", "unchanged")
     assert not up.status(mine, up.upstream_list(mine)[0])["stale"]
 
@@ -462,3 +465,23 @@ def test_without_upstreams_only_local_and_all_are_layers(tmp_path):
         assert (s.names, s.federated) == (["local"], False)
     with pytest.raises(KBError, match="no upstream named 'hax'"):
         up.select_layers(kb, "hax")
+
+
+# doctor ---------------------------------------------------------------------------------------
+
+def test_doctor_reports_each_upstream_and_its_token_variable_without_the_token(mine, monkeypatch):
+    from acadus_kb.doctor import check
+    pull(mine)
+    rows = {c["check"]: c for c in check(mine)["checks"] if c["check"].startswith("upstream")}
+    assert rows["upstream: hax"]["ok"] and "$HAX_TOKEN is set" in rows["upstream: hax"]["detail"] and "pulled" in rows["upstream: hax"]["detail"]
+    assert TOKEN not in json.dumps(rows)
+    monkeypatch.delenv("HAX_TOKEN")
+    row = next(c for c in check(mine)["checks"] if c["check"] == "upstream: hax")
+    assert not row["ok"] and row["level"] == "warning" and "NOT set" in row["detail"]
+
+
+def test_doctor_names_a_bad_upstream_entry(tmp_path):
+    from acadus_kb.doctor import check
+    kb = subscribe(make_kb(tmp_path, "k", None), {"name": "Bad Name", "path": "x"})
+    row = next(c for c in check(kb)["checks"] if c["check"] == "upstreams")
+    assert row["level"] == "error" and "name must be" in row["detail"]

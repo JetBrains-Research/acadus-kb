@@ -399,3 +399,33 @@ def test_cli_search_prints_a_layer_column_only_with_upstreams(world, capsys, tmp
     bare = make_kb(tmp_path, "bare", None)
     main(["--kb", str(bare.root), "search", "calibration"])
     assert "layer" not in capsys.readouterr().out
+
+
+# The recipes in docs/queries.md --------------------------------------------------------------
+
+def recipe_blocks():
+    import re
+    from pathlib import Path
+    text = (Path(__file__).parents[2] / "docs" / "queries.md").read_text()
+    section = text[text.index("## Querying upstreams"):]
+    section = section[:section.index("For anything SQL does not express")]
+    return re.findall(r"```sql\n(.*?)```", section, flags=re.S)
+
+
+def test_the_upstream_recipes_in_the_docs_run(tmp_path, monkeypatch):
+    from fedhelpers import subscribe
+    from fedscenario import build_hax, build_lab, build_mine
+    hax, lab = build_hax(tmp_path), build_lab(tmp_path)
+    mine = subscribe(build_mine(tmp_path), {"name": "hax", "path": str(hax.root)}, {"name": "research-commons", "path": str(lab.root)})
+    up.pull(mine)
+    blocks = recipe_blocks()
+    assert len(blocks) == 6
+    for sql in blocks:
+        res = layered.sql(mine, sql)
+        assert res["attached"] == ["up_hax", "up_research_commons"], sql
+    rows = layered.sql(mine, blocks[0])["rows"]
+    assert {r["layer"]: r["papers"] for r in rows} == {"local": 2, "hax": 3, "research-commons": 6}
+    missing = layered.sql(mine, blocks[1])["rows"]
+    assert len(missing) == 2 and "Trust Calibration in Code Assistants" not in [r["label"] for r in missing]
+    assert len(layered.sql(mine, blocks[2])["rows"]) == 1
+    assert layered.sql(mine, blocks[4].replace("rationale", "calibration"))["rows"]

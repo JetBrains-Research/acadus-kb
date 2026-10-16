@@ -297,3 +297,28 @@ def test_several_people_and_no_matching_user_migrates_nothing(world):
     assert layered.get(mine, pid, layer="hax")["frontmatter"]["reading"]["status"] == "unread"
     assert personal.SqliteOverlayBackend(personal.overlay_path(mine)).users() == [ALICE, BOB]
     assert not (mine.root / "overlay" / "reading.json").exists()
+
+
+# Converting the kind keeps the state on an upstream's papers -----------------------------------
+
+def test_kind_conversion_carries_the_state_on_upstream_papers_both_ways(world, capsys):
+    mine, hax = world["mine"], world["hax"]
+    pid = ids_of(hax)["Annual State of AI Report"]
+    layered.mark(mine, pid, "read", layer="hax")
+    layered.UpstreamState(mine, "hax").set_notes(pid, "\nsecond look\n")
+    commit_all(mine, "marks")
+    assert main(["-q", "--kb", str(mine.root), "kind", "set", "shared", "--owner", ALICE]) == 0
+    res = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert res["upstream_state_moved"] == 1
+    shared = KB(mine.root)
+    assert not (shared.root / "overlay" / "reading.json").exists() and not (shared.root / "overlay" / "notes").exists()
+    rec = layered.get(shared, pid, user=ALICE, layer="hax")
+    assert rec["frontmatter"]["reading"]["status"] == "read" and rec["personal_notes"] == "\nsecond look\n"
+    assert layered.get(shared, pid, user=BOB, layer="hax")["frontmatter"]["reading"]["status"] == "unread"
+    assert main(["-q", "--kb", str(mine.root), "kind", "set", "personal", "--from-user", ALICE]) == 0
+    res = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert res["upstream_state_restored"] == 1 and res["reading_restored"] == 2      # the two local papers
+    back = KB(mine.root)
+    assert json.loads((back.root / "overlay" / "reading.json").read_text())[f"hax/{pid}"]["status"] == "read"
+    assert (back.root / "overlay" / "notes" / "hax" / f"{pid}.md").read_text() == "\nsecond look\n"
+    assert layered.get(back, pid, layer="hax")["frontmatter"]["reading"]["status"] == "read"

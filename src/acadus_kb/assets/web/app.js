@@ -288,6 +288,7 @@
     return `
       <div class="eyebrow"><b>Papers</b><span>papers/*.md</span>${ups.length ? `<span>${plural(ups.length, "upstream")}</span>` : ""}</div>
       <h1 class="title">${text === "attention" ? "Without full text" : status ? `${esc(status[0].toUpperCase() + status.slice(1))} papers` : "Every paper"}</h1>
+      ${ov.upstreams_error ? `<div class="banner"><p><b>Subscriptions are misconfigured.</b> ${esc(ov.upstreams_error)}</p></div>` : ""}
       ${ups.length ? subscriptionsHtml(ov.upstreams || ups) : ""}
       ${ups.length ? `<div class="filters layers">
         <span class="label muted">Layer</span>

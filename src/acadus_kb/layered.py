@@ -19,6 +19,7 @@ this KB's overlay: `UpstreamState` keys it `<layer>/<paper id>`."""
 from __future__ import annotations
 
 import json
+import os
 
 from . import fileoverlay, graph, index, personal, query
 from . import search as search_mod
@@ -53,7 +54,7 @@ def _stamp(k) -> tuple:
     out = [str(k.index_path)]
     for suffix in ("", "-wal"):
         try:
-            out.append(__import__("os").stat(str(k.index_path) + suffix).st_mtime_ns)
+            out.append(os.stat(str(k.index_path) + suffix).st_mtime_ns)
         except OSError:
             out.append(0)
     return tuple(out)

@@ -116,7 +116,10 @@ def overview(kb, user=None) -> dict:
         "runs": runs, "busy": None,
     }
     if has_upstreams(kb):
-        out["upstreams"] = upstream_statuses(kb)
+        try:
+            out["upstreams"] = upstream_statuses(kb)
+        except KBError as e:   # a bad [[upstreams]] entry must not take the whole page down
+            out["upstreams"], out["upstreams_error"] = [], str(e)
     return out
 
 
