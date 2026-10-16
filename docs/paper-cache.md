@@ -8,8 +8,9 @@ arXiv version, a journal version of a preprint), and how to see what it
 saved.
 
 The cache is off until you configure a backend. A knowledge base without
-one behaves exactly as it did before the cache existed: same stages, same
-files, same output.
+one looks up and publishes nothing. Keeping a paper's own card when its text
+changes (see [below](#your-own-card-when-the-text-changes)) works with or
+without a backend.
 
 - [Turning it on](#turning-it-on)
 - [What a record stores](#what-a-record-stores)
@@ -40,7 +41,7 @@ near_hit_jaccard = 0.80             # text similarity that makes a paper a near 
 | `cache.path` | `""` | The folder backend's directory. `~` is expanded; a relative path is relative to the knowledge base |
 | `cache.url` | `""` | Reserved for the server backend |
 | `cache.publish` | `true` | Publish every card this knowledge base pays for. Applies only when a backend is set. Set it to `false` for a read-only cache |
-| `cache.near_hit` | `ask` | The policy for near hits and for your own card when its text changes: `ask`, `verify`, or `off` (see [Near hits](#near-hits)) |
+| `cache.near_hit` | `ask` | The policy for near hits: `ask`, `verify`, or `off` (see [Near hits](#near-hits)). A paper's own card follows `card.on_text_change` |
 | `cache.near_hit_jaccard` | `0.80` | A cached record whose text is at least this similar to a paper's counts as a near hit even when no id or title matches |
 
 `card.evidence_ratio` (0.90) is the threshold for "this quote is in the
@@ -60,8 +61,9 @@ A record holds:
   each knowledge base resolves concepts and challenges against its own
   registry;
 - the model, the effort, who made the card (the email from `--user` or
-  `ACADUS_USER`, else the operating system account name), what it cost, and
-  when;
+  `ACADUS_USER`, else the operating system account name, which is what a
+  folder cache shared by several local knowledge bases usually shows), what
+  it cost, and when;
 - the paper's metadata: the DOI, arXiv id, OpenAlex id, and Semantic Scholar
   id, the title, authors, year, venue, the abstract that a metadata service
   gave, the arXiv version printed on the first page when there is one, and
@@ -193,20 +195,18 @@ findings: survival is low, and the hit is a proposal under every policy.
 
 When a paper's text changes (a new arXiv version replaced the old text) and
 it already has a card, the card stage checks the quotes behind that card
-against the new text before calling the card stale. This needs a backend
-because it shares the policy: with no `[cache]` backend, a changed text makes
-the card stale as before.
+against the new text before calling the card stale. This check does not need
+a cache backend. `card.on_text_change` chooses what happens:
 
-- `verify`: with survival of at least `card.evidence_ratio` the card is kept.
-  Items whose quotes are gone are dropped (claims are marked superseded),
-  page references are recomputed, and the stage record's `input` moves to
-  the new text with a note such as `text changed; 19 of 20 quotes survived`.
-- `ask`: the same check files a `reuse-card` proposal and the paper waits.
-  Approving keeps the card; rejecting makes the next sync card it again.
-- A card made from an abstract alone is never kept for the full text.
+| `card.on_text_change` | Behaviour |
+|---|---|
+| `verify` (default) | If at least `card.evidence_ratio` of the quotes are in the new text (and there is at least one quote), the card is kept: items whose quotes are gone are dropped (claims are marked superseded), page references are recomputed, and the stage record's `input` moves to the new text with a note such as `text changed; 19 of 20 quotes survived`. Below that, the paper is carded again with a model, with no proposal and no waiting, so a plain sync never stalls |
+| `ask` | The same check files a `reuse-card` proposal and the paper waits. Approving keeps the card; rejecting makes the next sync card it again |
+| `recard` | No check: a changed text makes the card stale and it is carded again, as releases before the paper cache did |
 
-The saving recorded for a kept card is an estimate at list price and is
-marked as one.
+A card made from an abstract alone is never kept for the full text. The
+saving recorded for a kept card is an estimate at list price and is marked
+as one.
 
 ## Plans
 

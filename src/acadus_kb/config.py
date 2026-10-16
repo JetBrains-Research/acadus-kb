@@ -32,6 +32,9 @@ DEFAULTS: dict = {
         "max_input_tokens": 60000,
         "evidence_ratio": 0.90,
         "max_rejected_fraction": 0.40,
+        # What happens to a card when the paper's text changes: verify (keep it when its quotes survive,
+        # else re-card), ask (file a reuse-card proposal), recard (always re-card).
+        "on_text_change": "verify",
         "expected_output_tokens": 3000,
     },
     # The paper cache (docs/paper-cache.md). `backend = "none"` is today's behaviour.

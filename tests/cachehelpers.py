@@ -76,7 +76,8 @@ def paper_pdf(folder: Path, name: str, title: str = TITLE, authors=None, arxiv: 
     return make_pdf(folder / f"{name}.pdf", title, authors or AUTHORS, sections(**kw), doi=doi, affiliation=affiliation)
 
 
-def make_kb(tmp_path: Path, name: str, cache: Path | None, near_hit: str = "ask", publish: bool = True, **extra) -> KB:
+def make_kb(tmp_path: Path, name: str, cache: Path | None, near_hit: str = "ask", publish: bool = True,
+            on_text_change: str | None = None, **extra) -> KB:
     root = tmp_path / name
     init(root, name=name)
     cfg = root / "acadus-kb.toml"
@@ -85,6 +86,8 @@ def make_kb(tmp_path: Path, name: str, cache: Path | None, near_hit: str = "ask"
         text += f'\n[cache]\nbackend = "folder"\npath = "{cache}"\nnear_hit = "{near_hit}"\npublish = {str(publish).lower()}\n'
         for k, v in extra.items():
             text += f'{k} = {v}\n'
+    if on_text_change:
+        text += f'\n[card]\non_text_change = "{on_text_change}"\n'
     cfg.write_text(text)
     return KB(root)
 

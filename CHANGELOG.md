@@ -115,8 +115,13 @@ set; without it nothing changes.
   `reuse-card` proposal and the paper waits, so nothing is paid before you
   decide. The run summary lists the deferred papers. Approving keeps the
   quotes that are in the text; rejecting cards the paper on the next sync.
-- A paper with a card whose text changed gets the same quote check on its
-  own card before it is called stale (with a backend configured).
+- A paper with a card whose text changed (a new arXiv version replaced the
+  old text) gets a quote check on its own card before it is called stale,
+  with or without a cache backend. Behaviour change: a card whose quotes
+  survive is now kept by default, where it used to be carded again. New key
+  `card.on_text_change`: `verify` (default; keep the card at survival of at
+  least `card.evidence_ratio`, else card again), `ask` (file a `reuse-card`
+  proposal), or `recard` (the earlier behaviour).
 - Cards a sync pays for are published after the commit that stores them. A
   damaged cache file is skipped with a warning, and a cache that cannot be
   written produces one warning; neither fails a sync.

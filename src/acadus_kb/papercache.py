@@ -42,6 +42,7 @@ from .util import normalize_label, now_utc
 
 FORMAT = 1
 POLICIES = ("ask", "verify", "off")
+TEXT_CHANGE_MODES = ("verify", "ask", "recard")
 WORK_KEYS = ("doi", "arxiv", "openalex", "s2")
 RELATIONS = ("arxiv-version", "preprint-published", "same-work-different-text", "similar-text")
 SURVIVAL_LIMIT = 5      # near hits per paper whose quote survival is computed
@@ -453,7 +454,13 @@ class CacheSession:
         self.publishing = False
         self._queue: list[dict] = []
         self._publish_failed = False
-        self.summary: dict = {}
+        self.on_text_change = cfg.get("card.on_text_change") or "verify"
+        if self.on_text_change not in TEXT_CHANGE_MODES:
+            self.warn(f"card.on_text_change must be one of {', '.join(TEXT_CHANGE_MODES)}, not "
+                      f"{self.on_text_change!r}; using verify")
+            self.on_text_change = "verify"
+        self.summary: dict = {"reused": [], "retained": [], "deferred": [], "saved_usd": 0.0, "published": 0,
+                              "warnings": self.warnings}
         self.configured = (cfg.get("cache.backend") or "none") != "none"
         if not self.configured:
             return
@@ -461,7 +468,7 @@ class CacheSession:
             self.backend = make_backend(kb)
         except CacheError as e:
             self.warn(str(e))
-        self.summary = {"backend": cfg.get("cache.backend"), "warnings": self.warnings}
+        self.summary["backend"] = cfg.get("cache.backend")
         if self.backend is None:
             return
         if self.policy not in POLICIES:
@@ -469,8 +476,7 @@ class CacheSession:
             self.policy = "ask"
         self.publishing = bool(cfg.get("cache.publish", True))
         self.card_version = stage_version(kb, "card")
-        self.summary.update({"policy": self.policy, "publish": self.publishing, "reused": [], "retained": [],
-                             "deferred": [], "saved_usd": 0.0, "published": 0})
+        self.summary.update({"policy": self.policy, "publish": self.publishing})
 
     @property
     def enabled(self) -> bool:

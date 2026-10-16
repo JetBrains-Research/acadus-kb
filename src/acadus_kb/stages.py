@@ -181,10 +181,9 @@ def stage_card(ctx, vocab: Vocabulary, only=None, stale_limit=None) -> dict:
             continue
         texts[pid] = (text, page_map)
         order.append(pid)
-    pre: dict[str, tuple] = {}
+    from .reuse import prepass
+    pre = prepass(ctx, vocab, order, texts)
     if ctx.cache.configured:
-        from .reuse import prepass
-        pre = prepass(ctx, vocab, order, texts)
         out["cache"] = ctx.cache.summary
     batched = False
     if len(pre) < len(order):  # a run that reuses every card never touches the provider
@@ -196,6 +195,8 @@ def stage_card(ctx, vocab: Vocabulary, only=None, stale_limit=None) -> dict:
         _card_batches(ctx, vocab, order, texts, out, pre)
     else:
         _card_concurrent(ctx, vocab, order, texts, out, pre)
+    if "cache" not in out and (ctx.cache.summary["retained"] or ctx.cache.summary["deferred"]):
+        out["cache"] = ctx.cache.summary  # a card kept or deferred after a text change, with no backend
     ctx.log.save()
     return out
 

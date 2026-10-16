@@ -73,7 +73,7 @@ def make_plan(kb, offline: bool = False, stale_limit: int | None = None, extra_c
             text, _ = paper_text(kb, fm)
             est = estimate_cost(kb, "card", build_input(kb, fm, text)[0] if text else "x" * TYPICAL_PAPER_CHARS)
             charge = est
-            if session.enabled and text and paper_text_ok(fm) and fm["paper_id"] not in (recard or ()):
+            if text and paper_text_ok(fm) and fm["paper_id"] not in (recard or ()):
                 from .reuse import plan_paper
                 verdict = plan_paper(session, kb, store, fm, text, est)
                 near_hits += verdict["hits"]

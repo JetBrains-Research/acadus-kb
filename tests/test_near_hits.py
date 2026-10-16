@@ -305,18 +305,22 @@ def test_the_plan_lines_name_each_near_hit(tmp_path, capsys):
 
 # A paper's own card when its text changes --------------------------------------------------------
 
-def carded_alone(tmp_path, near_hit, cache=True):
-    kb = make_kb(tmp_path, "solo", (tmp_path / "cache") if cache else None, near_hit=near_hit)
+def carded_alone(tmp_path, on_text_change=None, cache=True, near_hit="ask"):
+    kb = make_kb(tmp_path, "solo", (tmp_path / "cache") if cache else None, near_hit=near_hit,
+                 on_text_change=on_text_change)
     paper_pdf(kb.root / "inbox", "p")
     run_sync(kb)
     pid, _ = only_paper(kb)
     return KB(kb.root), pid
 
 
+def with_section(kb, pid):
+    return edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA
+
+
 def test_verify_keeps_the_card_when_a_new_version_adds_a_section(tmp_path):
-    kb, pid = carded_alone(tmp_path, "verify")
-    new = edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA
-    th = replace_text(kb, pid, new)
+    kb, pid = carded_alone(tmp_path)  # on_text_change defaults to verify
+    th = replace_text(kb, pid, with_section(kb, pid))
     res, p = run_sync(kb)
     assert card_calls(p) == 0 and res["card"]["planned"] == 1 and res["card"]["written"] == 1
     st = card_record(kb)
@@ -328,14 +332,33 @@ def test_verify_keeps_the_card_when_a_new_version_adds_a_section(tmp_path):
     assert res2["card"]["planned"] == 0
 
 
-def test_a_new_version_that_rewrites_the_results_files_a_proposal(tmp_path, capsys):
-    kb, pid = carded_alone(tmp_path, "verify")
+def test_a_kept_card_needs_no_cache_backend(tmp_path):
+    kb, pid = carded_alone(tmp_path, cache=False)
+    replace_text(kb, pid, with_section(kb, pid))
+    res, p = run_sync(kb)
+    assert card_calls(p) == 0 and res["card"]["written"] == 1
+    assert res["card"]["cache"]["retained"][0]["survival"] == 1.0 and "backend" not in res["card"]["cache"]
+    assert card_record(kb)["note"] == "text changed; 3 of 3 quotes survived"
+    validate(kb)
+
+
+def test_verify_cards_again_when_too_few_quotes_survive(tmp_path):
+    kb, pid = carded_alone(tmp_path)
+    replace_text(kb, pid, edited_text(kb, pid, RESULTS, RESULTS_V2))
+    res, p = run_sync(kb)
+    # The model is called (the scripted one cannot quote the rewritten sentence, so the call fails).
+    assert card_calls(p) == 1 and not proposals(kb) and not res["card"]["cache"]["retained"]
+
+
+def test_ask_files_a_proposal_for_a_changed_text_and_approving_keeps_the_supported_items(tmp_path, capsys):
+    kb, pid = carded_alone(tmp_path, "ask", cache=False)
     replace_text(kb, pid, edited_text(kb, pid, RESULTS, RESULTS_V2))
     res, p = run_sync(kb)
     assert card_calls(p) == 0 and res["card"]["written"] == 0
     [prop] = proposals(kb)
     assert prop["patch"]["source"] == "self" and "2 of 3" in prop["rationale"]
     assert "stale" in prop["rationale"]
+    assert len(res["card"]["cache"]["deferred"]) == 1
     res2, p2 = run_sync(kb)
     assert card_calls(p2) == 0 and len(proposals(kb)) == 1
     out = cli_json(capsys, "--kb", str(kb.root), "proposals", "approve", prop["id"])
@@ -350,7 +373,7 @@ def test_a_new_version_that_rewrites_the_results_files_a_proposal(tmp_path, caps
 
 def test_rejecting_a_keep_proposal_cards_the_paper_again(tmp_path, capsys):
     kb, pid = carded_alone(tmp_path, "ask")
-    replace_text(kb, pid, edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA)
+    replace_text(kb, pid, with_section(kb, pid))
     res, p = run_sync(kb)
     assert card_calls(p) == 0 and len(proposals(kb)) == 1  # ask never keeps by itself
     [prop] = proposals(kb)
@@ -360,24 +383,31 @@ def test_rejecting_a_keep_proposal_cards_the_paper_again(tmp_path, capsys):
     validate(kb)
 
 
-def test_policy_off_recards_a_changed_text_as_before(tmp_path):
-    kb, pid = carded_alone(tmp_path, "off")
-    replace_text(kb, pid, edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA)
+def test_recard_mode_cards_a_changed_text_as_before(tmp_path):
+    kb, pid = carded_alone(tmp_path, "recard")
+    replace_text(kb, pid, with_section(kb, pid))
     res, p = run_sync(kb)
-    assert card_calls(p) == 1 and not proposals(kb)
+    assert card_calls(p) == 1 and not proposals(kb) and "retained" not in card_record(kb)
 
 
-def test_without_a_backend_a_changed_text_is_recarded_as_before(tmp_path):
-    kb, pid = carded_alone(tmp_path, "verify", cache=False)
-    replace_text(kb, pid, edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA)
+def test_near_hit_policy_off_does_not_stop_a_card_being_kept(tmp_path):
+    kb, pid = carded_alone(tmp_path, near_hit="off")
+    replace_text(kb, pid, with_section(kb, pid))
     res, p = run_sync(kb)
-    assert card_calls(p) == 1 and "cache" not in res["card"] and not proposals(kb)
+    assert card_calls(p) == 0 and res["card"]["written"] == 1
+
+
+def test_an_unknown_on_text_change_warns_and_uses_verify(tmp_path):
+    kb, pid = carded_alone(tmp_path, "sometimes")
+    replace_text(kb, pid, with_section(kb, pid))
+    res, p = run_sync(kb)
+    assert card_calls(p) == 0 and any("on_text_change" in w for w in res["card"]["cache"]["warnings"])
 
 
 def test_a_card_made_from_the_abstract_alone_is_not_kept_for_the_full_text(tmp_path):
-    kb, pid = carded_alone(tmp_path, "verify")
+    kb, pid = carded_alone(tmp_path)
     from acadus_kb.acquire import text_path
-    new = edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA
+    new = with_section(kb, pid)
     old_hash = Store(kb).doc(Store(kb).paper_rel(pid))[0]["extraction"]["text_hash"]
     # As if the card had been made when only the abstract was found.
     text_path(kb, old_hash).write_text("# Title\n\n## Abstract\n\nShort.\n", encoding="utf-8")
@@ -387,10 +417,11 @@ def test_a_card_made_from_the_abstract_alone_is_not_kept_for_the_full_text(tmp_p
 
 
 def test_plan_reports_a_card_that_would_be_kept(tmp_path):
-    kb, pid = carded_alone(tmp_path, "verify")
-    replace_text(kb, pid, edited_text(kb, pid, METHOD, METHOD) + " " + EXTRA)
+    kb, pid = carded_alone(tmp_path, cache=False)
+    replace_text(kb, pid, with_section(kb, pid))
     plan = make_plan(kb, offline=True)["plan"]
     assert plan["cards_stale"] == 1 and plan["cards_reused"] == 1 and plan["estimated_saving_usd"] > 0
     [hit] = plan["near_hits"]
     assert hit["source"] == "self" and hit["relation"] == "text-changed" and hit["survival"] == 1.0
     assert hit["jaccard"] is not None and hit["jaccard"] > 0.8
+    assert hit["decision"] == "reuse"

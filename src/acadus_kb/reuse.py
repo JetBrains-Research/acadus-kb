@@ -14,7 +14,10 @@ cache and the paper's own record whether the work is already done:
   is spent before a person decides;
 - a paper that already has a card and whose text changed (a new arXiv
   version replaced the old text) gets its own quotes checked against the
-  new text before the card is called stale.
+  new text before the card is called stale. `card.on_text_change` decides
+  (`verify` keeps the card when enough quotes survive and otherwise cards
+  again, `ask` files a proposal, `recard` always cards again). This needs
+  no cache backend.
 
 `apply_reuse_card` is the proposal's applier: approving reuses the card with
 the quotes that are not in the text dropped."""
@@ -168,8 +171,9 @@ def _own_card(ctx, vocab, pid: str, fm: dict, text: str, page_map):
         return None
     info = {"items": items, "flags": s["flags"], "found": s["found"], "total": s["total"], "ratio": s["ratio"],
             "previous": st.get("input")}
-    if session.policy == "verify" and s["ratio"] >= session.ratio:
-        return ("retain", info)
+    if session.on_text_change == "verify":
+        return ("retain", info) if s["ratio"] >= session.ratio else None  # below it, card again
+
     patch = {"paper_id": pid, "text_hash": fm["extraction"]["text_hash"], "source": "self", "previous_text_hash": st.get("input")}
     rationale = (f"The text of {pid} changed (for example a new arXiv version replaced the old one). "
                  f"{s['found']} of {s['total']} of the quotes behind its existing card are in the new text "
@@ -190,8 +194,6 @@ def prepass(ctx, vocab, order: list[str], texts: dict) -> dict[str, tuple]:
     cards, retained cards, and papers deferred to a proposal."""
     session = ctx.cache
     pre: dict[str, tuple] = {}
-    if not session.enabled:
-        return pre
     for pid in order:
         if pid in ctx.recard:
             continue  # re-carding on purpose must not hand back the old card
@@ -204,13 +206,15 @@ def prepass(ctx, vocab, order: list[str], texts: dict) -> dict[str, tuple]:
             if outcome:
                 pre[pid] = outcome
                 continue
-        if not session.lookups or ex.get("status") != "full":
+        if ex.get("status") != "full":
             continue
         st = (ex.get("stages") or {}).get("card")
         if st and version_is_current(ctx.kb, "card", st) and st.get("input") != ex["text_hash"]:
-            outcome = _own_card(ctx, vocab, pid, fm, text, page_map)
-        else:
+            outcome = _own_card(ctx, vocab, pid, fm, text, page_map) if session.on_text_change != "recard" else None
+        elif session.lookups:
             outcome = _near(ctx, pid, fm, text, page_map)
+        else:
+            outcome = None
         if outcome:
             pre[pid] = outcome
     return pre
@@ -237,9 +241,8 @@ def record_reuse(ctx, pid: str, reuse: dict) -> None:
     entry = {"paper_id": pid, "kind": reuse["kind"], "from": reuse.get("from"), "saving_usd": reuse["saving_usd"],
              "model": reuse.get("model"), "key": reuse.get("key"), "relation": reuse.get("relation"),
              "survival": reuse.get("survival")}
-    if session.enabled:
-        session.summary["reused"].append(entry)
-        session.summary["saved_usd"] = round(session.summary["saved_usd"] + reuse["saving_usd"], 6)
+    session.summary["reused"].append(entry)
+    session.summary["saved_usd"] = round(session.summary["saved_usd"] + reuse["saving_usd"], 6)
     session.event("card-reused", **entry)
 
 
@@ -302,9 +305,8 @@ def retain_card(ctx, vocab, pid: str, info: dict, text: str, page_map, source: s
     model = store.doc(store.paper_rel(pid))[0]["extraction"]["stages"]["card"].get("model")
     entry = {"paper_id": pid, "kind": "self", "model": model, "saving_usd": round(saving, 6), "survival": info["ratio"],
              "quotes_found": info["found"], "quotes_total": info["total"], "estimated": True, "source": source}
-    if ctx.cache.enabled:
-        ctx.cache.summary["retained"].append(entry)
-        ctx.cache.summary["saved_usd"] = round(ctx.cache.summary["saved_usd"] + saving, 6)
+    ctx.cache.summary["retained"].append(entry)
+    ctx.cache.summary["saved_usd"] = round(ctx.cache.summary["saved_usd"] + saving, 6)
     ctx.cache.event("card-retained", **entry)
     return entry
 
@@ -403,16 +405,19 @@ def plan_paper(session, kb, store, fm: dict, text: str, est: float) -> dict:
     rec = session.lookup_exact(ex.get("text_hash"))
     if rec is not None:
         return {"action": "reuse", "saving_usd": float(rec.get("cost_usd") or 0.0), "hits": []}
-    if not session.lookups or ex.get("status") != "full":
+    if ex.get("status") != "full":
         return {"action": "card", "saving_usd": 0.0, "hits": []}
     st = (ex.get("stages") or {}).get("card")
     pid = fm["paper_id"]
     if st and version_is_current(kb, "card", st) and st.get("input") != ex["text_hash"]:
+        if session.on_text_change == "recard":
+            return {"action": "card", "saving_usd": 0.0, "hits": []}
         s = None if _was_abstract_only(kb, st) else own_card_survival(kb, store, fm, text)
         if not s:
             return {"action": "card", "saving_usd": 0.0, "hits": []}
         old = _old_text(kb, st)
-        auto = session.policy == "verify" and s["ratio"] >= session.ratio
+        mode = session.on_text_change
+        auto = mode == "verify" and s["ratio"] >= session.ratio
         hit = {"paper_id": pid, "source": "self", "relation": "text-changed", "identity": [], "dedupe_level": None,
                "reasons": ["the paper's text changed"], "versions": None,
                "jaccard": fp.jaccard(fp.fingerprint(old), fp.fingerprint(text)) if old else None,
@@ -421,8 +426,11 @@ def plan_paper(session, kb, store, fm: dict, text: str, est: float) -> dict:
                "cached": {"title": fm.get("title"), "year": fm.get("year"), "producer": "this knowledge base",
                           "model": st.get("model"), "source_ids": fm.get("source_ids") or {}},
                "local": {"title": fm.get("title"), "year": fm.get("year"), "source_ids": fm.get("source_ids") or {}},
-               "decision": "reuse" if auto else "ask"}
-        return {"action": "reuse" if auto else "defer", "saving_usd": est if auto else 0.0, "hits": [hit]}
+               "decision": "reuse" if auto else ("ask" if mode == "ask" else "recard")}
+        action = "reuse" if auto else ("defer" if mode == "ask" else "card")
+        return {"action": action, "saving_usd": est if auto else 0.0, "hits": [hit]}
+    if not session.lookups:
+        return {"action": "card", "saving_usd": 0.0, "hits": []}
     hits = session.near_hits(fm, text)
     for h in hits:
         h.update(paper_id=pid, source="cache")
