@@ -87,6 +87,46 @@ def _ask_duplicate(item: dict, likely: list[dict]) -> str:
             return f"attach:{likely[int(answer) - 1]['paper_id']}"
 
 
+def _say_cache_plan(p: dict) -> None:
+    """The paper cache lines of a plan: reuse, savings, and the near hits a person decides."""
+    if p.get("cards_reused"):
+        say(f"Cards from the cache:  {p['cards_reused']} (saves about ${p['estimated_saving_usd']:.2f})")
+    if p.get("cards_deferred"):
+        say(f"Cards awaiting a decision: {p['cards_deferred']} (about ${p['deferred_cost_usd']:.2f} if carded fresh)")
+    for h in p.get("near_hits") or []:
+        who = h.get("paper_id") or h.get("origin")
+        versions = h.get("versions")
+        bits = [h["relation"]]
+        if versions:
+            bits.append(f"{versions['cached'] or '?'} cached, {versions['local'] or '?'} here")
+        if h.get("jaccard") is not None:
+            bits.append(f"text {round(h['jaccard'] * 100)}% similar")
+        if h.get("survival") is not None:
+            bits.append(f"{h['quotes_found']} of {h['quotes_total']} quotes found")
+        elif h.get("survival_note"):
+            bits.append(f"quotes: {h['survival_note']}")
+        if h.get("year_diff"):
+            bits.append(f"years differ by {h['year_diff']}")
+        say(f"  near hit  {who}: {'; '.join(bits)}; {h['decision']}")
+    for w in p.get("cache_warnings") or []:
+        say(f"cache warning: {w}")
+
+
+def _say_cache_run(res: dict) -> None:
+    cache = (res.get("card") or {}).get("cache") or {}
+    reused, retained = cache.get("reused") or [], cache.get("retained") or []
+    if reused or retained:
+        say(f"Reused {len(reused)} cards from the cache and kept {len(retained)} after a text change; "
+            f"saved about ${cache.get('saved_usd', 0):.2f}.")
+    if cache.get("deferred"):
+        say(f"Waiting for your decision ({len(cache['deferred'])}): one reuse-card proposal per paper, "
+            "see `acadus-kb proposals`. No card was paid for these:")
+        for d in cache["deferred"]:
+            say(f"  {d['paper_id']}: {d['proposal']}")
+    for w in cache.get("warnings") or []:
+        say(f"cache warning: {w}")
+
+
 def cmd_add(args) -> dict:
     from .intake import check_duplicates
     from .kb import Store
@@ -137,10 +177,12 @@ def cmd_add(args) -> dict:
         res["plan"] = {**res["plan"], "candidates": len(cands)}
         say(f"Papers to add:         {res['plan']['intake']} new of {len(cands)} items")
         say(f"Estimated cost:        ${res['plan']['estimated_cost_usd']:.2f}")
+        _say_cache_plan(res["plan"])
         return res
     res = sync(kb, budget_usd=args.budget_usd, offline=args.offline, extra_candidates=cands, only=set(),
                include_sources=False, command="add", user=_user(args))
     say(f"Added {len(res.get('new_papers') or [])} new papers; merged {res.get('intake', {}).get('merged', 0)} into existing records.")
+    _say_cache_run(res)
     return res
 
 
@@ -227,9 +269,24 @@ def cmd_sync(args) -> dict:
             say(f"Models without a [pricing] entry: {', '.join(p['unpriced_models'])}; estimates use the Sonnet 5.5 price")
         say(f"Estimated cost:        ${p['estimated_cost_usd']:.2f}" +
             (f" (calibrated x{p['calibration']})" if p.get("calibration") else " (list price, uncalibrated)"))
+        _say_cache_plan(p)
     elif res.get("status") == "success":
         say(f"Sync finished: {len(res.get('new_papers') or [])} new papers, cost ${res.get('cost_usd', 0):.4f}. "
             f"Run log: {res.get('run_log')}")
+        _say_cache_run(res)
+    return res
+
+
+def cmd_ledger(args) -> dict:
+    from .ledger import ledger
+    kb = _kb(args)
+    res = ledger(kb, by=args.by)
+    _table([[r["key"], r["cards_paid"], f"${r['card_usd']:.2f}", f"${r['other_usd']:.2f}", r["cards_reused"],
+             r["cards_retained"], f"${r['saved_usd']:.2f}"] for r in res["rows"]],
+           [args.by, "cards paid", "card cost", "other cost", "reused", "kept", "saved"])
+    t = res["total"]
+    say(f"Total: {t['cards_paid']} cards paid (${t['card_usd']:.2f}), {t['cards_reused']} reused and "
+        f"{t['cards_retained']} kept after a text change, saved about ${t['saved_usd']:.2f}.")
     return res
 
 
@@ -419,9 +476,15 @@ def cmd_proposals(args) -> dict:
 
 def cmd_serve(args) -> dict:
     if args.what == "mcp":
-        from .mcp_server import serve
-        serve(_kb(args), user=_user(args))
+        if args.http:
+            from .mcp_server import serve_http
+            serve_http(_kb(args), host=args.host, port=args.port or 8422, token=args.token, user=_user(args))
+        else:
+            from .mcp_server import serve
+            serve(_kb(args), user=_user(args))
     elif args.what == "web":
+        if args.http:
+            raise KBError("--http belongs to `serve mcp`; the web UI is already HTTP")
         from .web import serve
         serve(_kb(args), host=args.host, port=args.port or 8421, open_browser=args.open,
               token=args.token, user=_user(args))
@@ -431,6 +494,51 @@ def cmd_serve(args) -> dict:
     else:
         raise KBError("usage: acadus-kb serve mcp | serve web | serve server")
     return {"status": "success"}
+
+
+def cmd_ask(args) -> dict:
+    """Answers a question with the engine the web page uses, printing the
+    tool calls as they run (to stderr) and then the answer."""
+    from . import ask as ask_mod
+    global QUIET
+    kb, user = _kb(args), _user(args)
+    if args.json:
+        QUIET = True
+    plan = ask_mod.prepare(kb)
+    question = args.question.strip()
+    if not question:
+        raise KBError("empty question")
+    full = ask_mod.scoped_question(kb, question, args.about, user)
+    errors: list[str] = []
+
+    def emit_event(ev: dict) -> None:
+        if ev["type"] == "error":
+            errors.append(ev["text"])
+        if QUIET:
+            return
+        if ev["type"] == "tool_use":
+            args_text = ", ".join(f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in (ev.get("input") or {}).items())
+            print(f"  tool: {ev['name']}({args_text[:160]})", file=sys.stderr, flush=True)
+        elif ev["type"] == "tool_result":
+            print(f"    -> {ev['summary']} ({ev['ms']} ms)", file=sys.stderr, flush=True)
+        elif ev["type"] == "notice":
+            print(f"  note: {ev['text']}", file=sys.stderr, flush=True)
+
+    out = ask_mod.run(kb, plan, full, user, emit_event)
+    if out is None:
+        return {"status": "failure", "reason": errors[-1] if errors else "the question was not answered",
+                "engine": plan.engine, "question": question}
+    result = out["result"]
+    say(out["answer"])
+    say(f"\n[{result.get('engine')}, {result.get('model')}: {result.get('turns')} turns, {len(out['calls'])} tool calls, "
+        f"${(result.get('cost_usd') or 0):.3f}]")
+    res = {"status": "partial" if result.get("is_error") else "success", "question": question, "about": args.about,
+           "answer": out["answer"], "tools": out["calls"], "engine": result.get("engine"), "model": result.get("model"),
+           "turns": result.get("turns"), "cost_usd": result.get("cost_usd"), "duration_ms": result.get("duration_ms")}
+    notice = next((e["text"] for e in out["events"] if e["type"] == "notice"), None)
+    if res["status"] == "partial":
+        res["reason"] = notice or result.get("subtype") or "the run did not finish"
+    return res
 
 
 def cmd_sql(args) -> dict:
@@ -583,6 +691,10 @@ def build_parser() -> argparse.ArgumentParser:
     _user_option(s, "shared KB: the person who receives reading statuses that sources set on new papers")
     s.set_defaults(func=cmd_sync)
 
+    s = sub.add_parser("ledger", help="what cards cost this knowledge base and what the paper cache saved")
+    s.add_argument("--by", choices=["kb", "model", "day"], default="kb", help="group the sums (default: kb)")
+    s.set_defaults(func=cmd_ledger)
+
     s = sub.add_parser("recard", help="run the card stage again for current cards, for example after a model change")
     s.add_argument("--older-than-model", action="store_true",
                    help="cards whose recorded model differs from provider.model_card")
@@ -671,16 +783,25 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--note")
     s.set_defaults(func=cmd_proposals)
 
-    s = sub.add_parser("serve", help="serve mcp: the MCP server on stdio; serve web: the local web UI; "
+    s = sub.add_parser("serve", help="serve mcp: the MCP server on stdio (or HTTP with --http); serve web: the local web UI; "
                                      "serve server: the org server")
     s.add_argument("what", choices=["mcp", "web", "server"])
-    s.add_argument("--host", default="127.0.0.1", help="web, server: bind address (0.0.0.0 only inside a container)")
-    s.add_argument("--port", type=int, help="web: default 8421; server: default 8480")
+    s.add_argument("--http", action="store_true", help="mcp: streamable HTTP at /mcp instead of stdio, behind an access token")
+    s.add_argument("--host", default="127.0.0.1", help="web, mcp --http, server: bind address (0.0.0.0 only inside a container or on a trusted network)")
+    s.add_argument("--port", type=int, default=None, help="web: port (default 8421); mcp --http: port (default 8422); server: port (default 8480)")
     s.add_argument("--config", help="server: server.toml (default: $ACADUS_SERVER_CONFIG, else ./server.toml)")
-    s.add_argument("--token", help="web: API token; default is a random one, or ACADUS_WEB_TOKEN")
+    s.add_argument("--token", help="web: API token; default is a random one, or ACADUS_WEB_TOKEN. "
+                                   "mcp --http: access token; default is a random one, or ACADUS_MCP_TOKEN")
     s.add_argument("--open", action="store_true", help="web: open the browser")
     _user_option(s, "shared KB: whose reading state and notes the server shows and changes")
     s.set_defaults(func=cmd_serve)
+
+    s = sub.add_parser("ask", help="answer a question from the knowledge base and print the tool calls it made")
+    s.add_argument("question")
+    s.add_argument("--about", metavar="ID", help="focus on a paper, concept, or challenge")
+    s.add_argument("--json", action="store_true", help="print only the JSON result")
+    _user_option(s, "shared KB: whose reading state and notes the answer can see")
+    s.set_defaults(func=cmd_ask)
 
     s = sub.add_parser("kind", help="show the knowledge base kind, or convert it: personal (state in the records) or shared (per-person overlay)")
     s.add_argument("action", choices=["show", "set"])

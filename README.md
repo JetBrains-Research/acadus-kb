@@ -68,9 +68,12 @@ papers/  concepts/  challenges/  registry/  proposals/  briefs/     Markdown, in
   nothing. Every write is staged and validated before it moves into place.
 - **Your choice of model.** Calls go through the Claude CLI by default.
   `provider.kind = "openai-compatible"` points them at OpenAI, a LiteLLM
-  proxy, vLLM, or JetBrains Central, and `anthropic-sdk` uses the Anthropic
-  API. Cards, light calls, synthesis, and Ask each have their own model and
-  effort keys. Changing a model never marks existing cards stale, so costs do
+  proxy, vLLM, or JetBrains Central's OpenAI wire, and `anthropic-sdk` uses
+  the Anthropic API or a gateway such as Central's Anthropic wire (the route
+  to Claude models there). With either, Ask runs in acadus-kb's own agent
+  harness and `acadus-kb ask` answers from a terminal, so Claude Code is
+  optional. Cards, light calls, synthesis, and Ask each have their own model
+  and effort keys. Changing a model never marks existing cards stale, so costs do
   not rise from a config edit; `acadus-kb recard` redoes cards with a new
   model when you decide to, after `--plan` has priced it. See
   [Configuration](docs/configuration.md#model-provider).
@@ -170,6 +173,7 @@ the project's agents to it; see its
 | [Architecture](docs/architecture.md) | The data model, the pipeline, promotion, proposals, the index |
 | [Commands](docs/cli.md) | Every `acadus-kb` command and flag |
 | [Configuration](docs/configuration.md) | Every key in `acadus-kb.toml` |
+| [Paper cache](docs/paper-cache.md) | Reusing cards between knowledge bases, near hits, the ledger |
 | [MCP server](docs/mcp.md) | Tools, resources, and client setup |
 | [Agents](docs/agents.md) | The skill, `agent install`, and the Claude Code plugin |
 | [Web UI](docs/web-ui.md) | Views, healing, duplicates, the API, security |

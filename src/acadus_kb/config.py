@@ -32,8 +32,13 @@ DEFAULTS: dict = {
         "max_input_tokens": 60000,
         "evidence_ratio": 0.90,
         "max_rejected_fraction": 0.40,
+        # What happens to a card when the paper's text changes: verify (keep it when its quotes survive,
+        # else re-card), ask (file a reuse-card proposal), recard (always re-card).
+        "on_text_change": "verify",
         "expected_output_tokens": 3000,
     },
+    # The paper cache (docs/paper-cache.md). `backend = "none"` is today's behaviour.
+    "cache": {"backend": "none", "path": "", "url": "", "publish": True, "near_hit": "ask", "near_hit_jaccard": 0.80},
     "index": {"fulltext": True, "chunk_chars": 2000},
     "promotion": {"min_papers": 2, "complete": True, "challenge_stances": ["raises", "evidences", "reframes"]},
     "resolve": {"fuzzy_accept": 0.92, "fuzzy_cutoff": 0.85, "adjudicate": True, "adjudicate_neighbors": 10},
@@ -77,6 +82,8 @@ DEFAULTS: dict = {
     "network": {"offline": False, "user_agent": "acadus-kb/1.0 (+https://github.com/JetBrains-Research/acadus-kb)"},
     "team": {"mode": "solo", "auto_commit": True, "remote": "origin", "base_branch": "main"},
     "validate": {"max_attempts": 5},
+    # Ask. `ask_engine`: auto (the harness unless provider.kind is claude-cli) | claude-cli | harness.
+    "web": {"ask_engine": "auto", "ask_max_turns": 16, "ask_budget_usd": 1.0, "ask_timeout_s": 600},
     # USD per million tokens. Users add any model under [pricing].
     "pricing": {
         "claude-sonnet-5-5": {"input": 2.0, "output": 10.0},
@@ -155,6 +162,11 @@ isolation = "auto"                 # auto | bare | safe-mode
 
 [index]
 fulltext = true
+
+# [cache]                          # share cards between knowledge bases; see docs/paper-cache.md
+# backend = "folder"               # none | folder
+# path = "~/.cache/acadus-kb/papers"
+# near_hit = "ask"                 # ask | verify | off
 
 [promotion]
 min_papers = 2
