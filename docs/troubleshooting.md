@@ -60,7 +60,7 @@ validation message. A weaker model in `text` mode is the usual cause; try
 `tool` or `json_schema` if the endpoint supports them, or a larger model.
 
 **"the reply was cut off".** The output hit `provider.max_output_tokens`
-(default 64000; it was 16000 before 1.2, and a card at `effort_card = "high"`
+(default 64000; it was 16000, and a card at `effort_card = "high"`
 could run out). Thinking tokens count against it; raise it, or lower the
 effort. With `anthropic-sdk`, a limit above 21333 tokens streams the request
 (the SDK refuses long non-streaming requests); an endpoint that cannot stream
