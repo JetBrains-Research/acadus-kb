@@ -628,6 +628,8 @@ The org server in containers and on Kubernetes. See `docs/deployment.md`.
   repair a record that already has the mismatch.
 - A hosted MCP tool error no longer hides the reason (see Teams and the org
   server).
+- The web UI no longer shows the `<!-- BEGIN GENERATED -->` markers as text in a
+  concept's or challenge's synthesized state.
 - `kb://` resources could be read from any folder under the knowledge base
   through a path such as `papers/../overlay/personal.sqlite`; the resolved path
   must now sit in an allowed folder.
