@@ -23,6 +23,7 @@ def v1_cached(tmp_path):
 
 
 def offline_kb(tmp_path, cache, name="b", near_hit="ask"):
+    """A knowledge base that never reaches the network (the plan looks papers up by id otherwise)."""
     b = make_kb(tmp_path, name, cache, near_hit=near_hit)
     cfg = b.root / "acadus-kb.toml"
     cfg.write_text(cfg.read_text() + "\n[network]\noffline = true\n")
@@ -62,7 +63,7 @@ def test_the_plan_returns_each_near_hit_with_its_item_and_origin(tmp_path):
 
 
 def test_a_plan_without_a_cache_has_no_near_hits(tmp_path):
-    kb = make_kb(tmp_path, "solo", None)
+    kb = offline_kb(tmp_path, None, "solo")
     paper_pdf(kb.root / "inbox", "p")
     plan = client(kb).post("/api/plan", json={"items": [{"kind": "pdf", "path": "inbox/p.pdf"}]}).json()
     assert plan["near_hits"] == [] and plan["cache_warnings"] == []
