@@ -80,6 +80,9 @@ ROLES = {
     ("GET", "/api/asks"): "reader",                  # the person's own questions only
     ("GET", "/api/stream/{id}"): "reader",           # the person's own runs; maintainers see every job
     ("GET", "/{name}"): "public",
+    ("GET", "/api/upstreams"): "reader",
+    ("POST", "/api/pull"): "reader",                 # a no-op on the server: hosted upstreams are read in place
+    ("POST", "/api/copy"): "contributor",            # and reader on the upstream (the resolver checks it)
     ("PUT", "/api/notes/{id:path}"): "reader",       # personal notes, the person's own overlay
     ("PUT", "/api/team-notes/{id:path}"): "maintainer",
 }
@@ -110,7 +113,7 @@ class HostedEnv:
         self.ident = ctx.ident
         self.email = ctx.ident.email
         self.role = ctx.role
-        self.kb = hosting.open_kb(srv.cfg, srv.db, kb_row, user=self.email)
+        self.kb = hosting.open_kb(srv.cfg, srv.db, kb_row, user=self.email, kb_scope=ctx.ident.kb_scope)
         force_provider(srv.cfg, self.kb)
 
     def who(self, request):
@@ -167,14 +170,49 @@ class HostedEnv:
     def start_retry_failed(self, request):
         return self.job("sync", {"retry_failed": True})
 
+    # Upstreams ----------------------------------------------------------------------------------
+    def start_pull(self, request, name):
+        """Nothing to pull: a hosted KB reads its upstreams on this server in
+        place. The stream reports that, as `acadus-kb pull` would."""
+        from .. import upstreams
+        ups = [upstreams.get_upstream(self.kb, name)] if name else upstreams.upstream_list(self.kb)
+        results = [{"name": u.name, "status": "hosted",
+                    "reason": "this server reads the upstream directly; there is nothing to pull"} for u in ups]
+        item = self.srv.hub.new("pull", owner=self.email, kb_id=self.kb_row["id"], at=time.time())
+        run = {"status": "success", "reason": None, "papers": 0, "calls": 0, "cost_usd": 0.0, "duration_s": 0,
+               "rejected_items": 0, "created": [], "papers_info": {}, "summary": {"upstreams": results, "pruned": []}}
+        self.srv.hub.push(item, {"type": "log", "text": "hosted: nothing to pull"})
+        self.srv.hub.push(item, {"type": "done", "run": run})
+        return {"id": item["id"]}
+
+    def start_copy(self, request, ref):
+        """`copy` as a server job: contributor here (checked by the route and
+        the job), and reader on the upstream (the resolver opens it only then)."""
+        from .. import upstreams
+        from ..mirrorcards import parse_ref
+        layer, pid = parse_ref(self.kb, ref)
+        up = upstreams.get_upstream(self.kb, layer)
+        source = self.kb.upstream_resolver(up) if self.kb.upstream_resolver else None
+        if source is None:
+            raise OpError(404, f"upstream {layer!r} is not available to you")
+        row = hosting.upstream_row(self.cfg, self.srv.db, up)
+        need = min_role("copy")
+        if not authz.at_least(self.role, need):
+            raise AuthError(403, f"this needs the {need} role on this KB")
+        job = self.srv.worker.submit(self.kb_row, "copy", {"ref": f"{layer}:{pid}"}, self.email,
+                                     upstreams={layer: {"root": str(source.root), "kb_id": row["id"]}})
+        return {"id": f"job-{job['id']}", "job": job_public(job, self.kb_row["slug"])}
+
     # Ask ----------------------------------------------------------------------------------------
-    def start_ask(self, request, question, about):
+    def start_ask(self, request, question, about, layer=None):
+        from ..upstreams import select_layers
         question = (question or "").strip()
         if not question:
             raise KBError("empty question")
         if not self.cfg.secret(self.cfg.model_key_env):
             raise KBError(f"Ask needs the server's model key in ${self.cfg.model_key_env} (jobs.model_key_env)")
         plan = ask_mod.prepare(self.kb)
+        layers = tuple(select_layers(self.kb, layer).names) if layer else ()
         srv = self.srv
         if not srv.ask_slots.acquire(blocking=False):
             raise OpError(429, "the server is answering as many questions as jobs.max_concurrent_asks allows; ask again shortly")
@@ -186,7 +224,7 @@ class HostedEnv:
         def run():
             out = None
             try:
-                out = ask_mod.run(kb, plan, full, email, lambda ev: srv.hub.push(item, ev), role=role)
+                out = ask_mod.run(kb, plan, full, email, lambda ev: srv.hub.push(item, ev), layers=layers, role=role)
             except Exception as e:  # the page must always get an end event
                 srv.hub.push(item, {"type": "error", "text": f"{type(e).__name__}: {e}"})
             finally:
@@ -538,9 +576,9 @@ class HostedMCP:
         except AuthError as e:
             headers = {"www-authenticate": "Bearer"} if e.status == 401 else None
             return await JSONResponse({"error": e.message}, status_code=e.status, headers=headers)(scope, receive, send)
-        kb = await run_in_threadpool(hosting.open_kb, srv.cfg, srv.db, kb_row, ident.email)
+        kb = await run_in_threadpool(lambda: hosting.open_kb(srv.cfg, srv.db, kb_row, user=ident.email, kb_scope=ident.kb_scope))
         names = [t.name for t in T.select(role=role, writes=not ident.read_only)]
-        server = await run_in_threadpool(build_server, kb, ident.email, role, names, ident.email)
+        server = await run_in_threadpool(lambda: build_server(kb, user=ident.email, role=role, tools=names, source=ident.email))
         low = getattr(server, "_lowlevel_server", None) or getattr(server, "_mcp_server")
         manager = StreamableHTTPSessionManager(app=low, stateless=True, json_response=True,
                                                security_settings=TransportSecuritySettings(enable_dns_rebinding_protection=False))

@@ -105,8 +105,10 @@ def prepare(kb) -> Plan:
     return Plan(engine, model, effort, provider)
 
 
-def run(kb, plan: Plan, question: str, user=None, emit=lambda event: None, role: str | None = None) -> dict | None:
-    """Answers `question` (already scoped), emitting events. Returns
+def run(kb, plan: Plan, question: str, user=None, emit=lambda event: None, layers=(), role: str | None = None) -> dict | None:
+    """Answers `question` (already scoped), emitting events. `layers` is the
+    layer selection its tool calls use when they name none (a KB with
+    upstreams answers from all of them by default). Returns
     {answer, tools, result} for a finished run, or None when the run failed
     (an `error` event was emitted). `role` is the asker's role on a hosted
     KB, which limits the tools the harness offers."""
@@ -120,12 +122,13 @@ def run(kb, plan: Plan, question: str, user=None, emit=lambda event: None, role:
         from .agent import run_agent
         from .tools import Ctx
         out = run_agent(kb, plan.provider, question, system=kb.load_prompt("ask"), model=plan.model, effort=plan.effort,
-                        ctx=Ctx(user=user, role=role, source="ask"), emit=tap, max_turns=limits(kb)[0], budget_usd=limits(kb)[1],
+                        ctx=Ctx(user=user, role=role, source="ask", layers=tuple(layers or ())), emit=tap,
+                        max_turns=limits(kb)[0], budget_usd=limits(kb)[1],
                         timeout_s=float(kb.config.get("web.ask_timeout_s") or 600))
         if out["result"] is None:
             return None
         return _record(out["answer"], events, out["result"])
-    return _run_claude_cli(kb, plan, question, user, tap, events)
+    return _run_claude_cli(kb, plan, question, user, tap, events, layers)
 
 
 def merge_calls(events: list[dict]) -> list[dict]:
@@ -158,12 +161,17 @@ def _user_args(kb, user) -> list[str]:
     return ["--user", email] if email else []
 
 
-def ask_args(kb, question: str, workdir: str, user=None) -> list[str]:
+def _layer_args(layers) -> list[str]:
+    """`--layer a,b` for the MCP server a `claude -p` run starts."""
+    return ["--layer", ",".join(layers)] if layers else []
+
+
+def ask_args(kb, question: str, workdir: str, user=None, layers=()) -> list[str]:
     from .providers.claude_cli import ClaudeCLI
     cli = ClaudeCLI(kb.config)
     mcp = {"mcpServers": {"acadus-kb": {"command": sys.executable,
                                         "args": ["-m", "acadus_kb", "--kb", str(kb.root), "serve", "mcp",
-                                                 *_user_args(kb, user)]}}}
+                                                 *_user_args(kb, user), *_layer_args(layers)]}}}
     cfg = Path(workdir) / "mcp.json"
     cfg.write_text(json.dumps(mcp), encoding="utf-8")
     prompt = Path(workdir) / "ask.md"
@@ -191,12 +199,12 @@ def _tool_summary(block: dict) -> str:
     return summarize_result(content, bool(block.get("is_error")))
 
 
-def _run_claude_cli(kb, plan: Plan, question: str, user, emit, events: list) -> dict | None:
+def _run_claude_cli(kb, plan: Plan, question: str, user, emit, events: list, layers=()) -> dict | None:
     workdir = tempfile.mkdtemp(prefix="acadus-kb-ask-")
     tools: dict[str, dict] = {}
     text, final, result = "", None, None
     try:
-        proc = subprocess.Popen(ask_args(kb, question, workdir, user), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        proc = subprocess.Popen(ask_args(kb, question, workdir, user, layers), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=workdir, env=os.environ.copy())
         for line in proc.stdout:
             try:

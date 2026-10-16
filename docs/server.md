@@ -381,6 +381,26 @@ and a test checks that every registered route has one.
 
 A KB the caller cannot read is 404 on all of them, the page included.
 
+### Upstreams on the server
+
+A hosted KB can subscribe to another KB on the same server
+([federation.md](federation.md)) with an `[[upstreams]]` entry whose `url`
+is `<public_base_url>/kb/<slug>`. The server reads that KB in place: there
+is no mirror, Pull reports `hosted` and does nothing, and every read of the
+upstream's layer checks the acting person's role there. Someone who cannot
+read the upstream (or whose token is scoped to another KB) gets "upstream
+... is not available to you" for that layer, and its papers never appear in
+their results. Reading state and notes on upstream papers are kept per
+person in the database. Copy into my KB needs the contributor role on this
+KB and the reader role on the upstream, and runs as a `copy` job that opens
+only the upstream the server checked. An upstream on another server is not
+resolved; hosted KBs do not pull external mirrors.
+
+| Route | Minimum role |
+|---|---|
+| `GET .../api/upstreams`, `POST .../api/pull` | reader |
+| `POST .../api/copy` (plan or run) | contributor here, reader on the upstream |
+
 ## MCP
 
 `/kb/<slug>/mcp` serves the KB's MCP tools and `kb://` resources

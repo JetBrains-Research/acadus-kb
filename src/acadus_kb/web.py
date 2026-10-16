@@ -24,6 +24,7 @@ from . import __version__
 from . import ask as ask_mod
 from .ask import ASK_TOOLS, _tool_summary, _user_args, ask_args  # noqa: F401  (ASK_TOOLS, _tool_summary, ask_args: names this module has always had)
 from .kb import KBError, Store, load_run_logs
+from .upstreams import has_upstreams
 
 UPLOAD_MAX = 80 * 1024 * 1024
 TEXT_STATUSES = ("full", "abstract-only", "failed", "pending")
@@ -112,7 +113,7 @@ def overview(kb, user=None, display: dict | None = None) -> dict:
                 "claude": (cli.version() or "missing").split(" ")[0], "card_usd": card_estimate(kb)}
     else:
         info = {"name": kb.config.get("kb.name") or kb.root.name, "version": __version__, "card_usd": card_estimate(kb), **display}
-    return {
+    out = {
         "kb": info,
         "counts": {"papers": kinds.get("paper", 0), "unread": reading.get("unread", 0), "reading": reading.get("reading", 0),
                    "concepts": kinds.get("concept", 0) - stubs, "challenges": kinds.get("challenge", 0), "open": open_ch,
@@ -121,6 +122,21 @@ def overview(kb, user=None, display: dict | None = None) -> dict:
                    "attention": thin, "ready": _ready_count(kb, pending)},
         "runs": runs, "busy": None,
     }
+    if has_upstreams(kb):
+        try:
+            out["upstreams"] = upstream_statuses(kb)
+        except KBError as e:   # a bad [[upstreams]] entry must not take the whole page down
+            out["upstreams"], out["upstreams_error"] = [], str(e)
+    return out
+
+
+def upstream_statuses(kb) -> list[dict]:
+    """The subscribed upstreams for the layer filter and the pull button: name,
+    source, whether and when each was pulled, and whether access was lost."""
+    from . import upstreams
+    return [{k: st[k] for k in ("name", "source", "pulled", "pulled_at", "checked_at", "head", "stale", "stale_since",
+                                "stale_reason", "last_error", "papers", "concepts", "hosted")}
+            for st in upstreams.statuses(kb)]
 
 
 def _ready_count(kb, pending: dict) -> int:
@@ -150,7 +166,7 @@ def nodes(kb) -> list[dict]:
         con.close()
 
 
-def papers(kb, status: str | None, sort: str, text: str | None = None, user=None) -> list[dict]:
+def _local_papers(kb, status: str | None, text: str | None, user) -> list[dict]:
     from . import index, personal
     state = personal.for_kb(kb, user)
     con = index.open_read(kb)
@@ -170,6 +186,18 @@ def papers(kb, status: str | None, sort: str, text: str | None = None, user=None
                     "venue": fm.get("venue") or "", "reading": reading, "concepts": [c["slug"] for c in fm.get("concepts") or []],
                     "extraction": {"status": ex.get("status") or "pending", "source": ex.get("text_source")},
                     "claims": len(fm.get("claims") or []), "delta": (fm.get("delta") or {}).get("headline")})
+    return out
+
+
+def papers(kb, status: str | None, sort: str, text: str | None = None, user=None, layer: str | None = None) -> list[dict]:
+    """The Papers view's rows. With upstreams each row carries its `layer`
+    (and `also_in` when another layer holds the same work); `layer` limits
+    the rows to one layer, or to `all` of them (the default)."""
+    if has_upstreams(kb):
+        from . import layered
+        out, _ = layered.paper_rows(kb, status, text, user, layer=layer)
+    else:
+        out = _local_papers(kb, status, text, user)
     keys = {"added": lambda p: (p["reading"].get("added_at") or "", p["id"]), "year": lambda p: (p["year"] or 0, p["title"] or ""),
             "title": lambda p: (p["title"] or "").lower()}
     return sorted(out, key=keys.get(sort, keys["added"]), reverse=sort in ("added", "year"))
@@ -260,6 +288,33 @@ def start_add(kb, hub: Hub, items: list[dict], decisions: dict | None = None, us
                      items=len(items))
 
 
+def start_pull(kb, hub: Hub, name: str | None = None) -> dict:
+    """`acadus-kb pull [NAME]` as a job: the mirrors refresh, and the page learns what changed."""
+    from . import upstreams
+    if name:
+        upstreams.get_upstream(kb, name)
+    return start_job(kb, hub, ["pull", *([name] if name else [])], f"acadus-kb pull{' ' + name if name else ''}")
+
+
+def start_copy(kb, hub: Hub, ref: str, user=None) -> dict:
+    """`acadus-kb copy UPSTREAM:ID` as a job (a card from the upstream costs nothing; the stages after it may make light calls)."""
+    from .mirrorcards import parse_ref
+    layer, pid = parse_ref(kb, ref)
+    return start_job(kb, hub, ["copy", f"{layer}:{pid}", *_user_args(kb, user)], f"acadus-kb copy {layer}:{pid}",
+                     upstream=layer, paper_id=pid)
+
+
+def copy_plan(kb, ref: str) -> dict:
+    """What copying would do, for the confirm step: is the card available from the upstream, is the paper already here."""
+    from .mirrorcards import copy_paper
+    res = copy_paper(kb, ref, plan=True, offline=True)
+    p = res.get("plan") or {}
+    return {"status": res.get("status"), "reason": res.get("reason"), "paper_id": res.get("paper_id"),
+            "upstream": res.get("upstream") or res.get("layer"), "upstream_id": res.get("upstream_id"),
+            "card_from_upstream": res.get("card_from_upstream"), "card_note": res.get("card_note"),
+            "est_usd": p.get("estimated_cost_usd"), "near_hits": p.get("near_hits") or []}
+
+
 def start_job(kb, hub: Hub, argv: list[str], title: str, **meta) -> dict:
     """Runs `acadus-kb <argv>` and streams its stage events and model calls;
     the final event carries the command's JSON summary."""
@@ -317,7 +372,8 @@ def start_job(kb, hub: Hub, argv: list[str], title: str, **meta) -> dict:
 
 def _small(summary: dict) -> dict:
     keep = ("paper_id", "text", "carded", "attempts", "duplicate_of", "merged_into", "promoted", "review_proposals",
-            "complete", "proposals", "reason")
+            "complete", "proposals", "reason", "upstreams", "pruned", "upstream", "upstream_id", "card_from_upstream",
+            "card_note")
     return {k: summary[k] for k in keep if k in summary}
 
 
@@ -401,17 +457,19 @@ def _progress_event(line: str) -> dict | None:
 
 # Ask: the engine (claude -p or the harness) lives in ask.py --------------------------
 
-def start_ask(kb, hub: Hub, question: str, about: str | None, user=None) -> dict:
+def start_ask(kb, hub: Hub, question: str, about: str | None, user=None, layer: str | None = None) -> dict:
+    from .upstreams import select_layers
     question = question.strip()
     if not question:
         raise KBError("empty question")
     plan = ask_mod.prepare(kb)  # a configuration problem is an error here, before any work
+    layers = tuple(select_layers(kb, layer).names) if layer else ()
     item = hub.new("ask", question=question, about=about)
     full = ask_mod.scoped_question(kb, question, about, user)
 
     def run():
         try:
-            out = ask_mod.run(kb, plan, full, user, lambda ev: hub.push(item, ev))
+            out = ask_mod.run(kb, plan, full, user, lambda ev: hub.push(item, ev), layers=layers)
         except Exception as e:  # the page must always get an end event
             hub.push(item, {"type": "error", "text": f"{type(e).__name__}: {e}"})
             return
@@ -482,8 +540,14 @@ class LocalEnv:
     def start_retry_failed(self, request):
         return {"id": start_job(self.kb, self.hub, ["sync", "--retry-failed"], "acadus-kb sync --retry-failed")["id"]}
 
-    def start_ask(self, request, question, about):
-        return {"id": start_ask(self.kb, self.hub, question, about, user=self.who(request))["id"]}
+    def start_ask(self, request, question, about, layer=None):
+        return {"id": start_ask(self.kb, self.hub, question, about, user=self.who(request), layer=layer)["id"]}
+
+    def start_pull(self, request, name):
+        return {"id": start_pull(self.kb, self.hub, name)["id"]}
+
+    def start_copy(self, request, ref):
+        return {"id": start_copy(self.kb, self.hub, ref, user=self.who(request))["id"]}
 
     def asks(self, request):
         return asks(self.kb)
@@ -569,31 +633,67 @@ def decide(env, request, body) -> dict:
     return approve(env.kb, pid, body.get("note")) if outcome == "approve" else reject(env.kb, pid, body.get("note"))
 
 
+def _layer(r):
+    """The `layer` a request names, or None."""
+    return _q(r, "layer")
+
+
+def _view_layer(r):
+    """The layer of a view that shows one KB's graph at a time (neighbors,
+    challenges, contradictions, timelines): the one asked for, else this KB."""
+    return _layer(r) or "local"
+
+
+def _one_kb(env, r):
+    """The KB a view of one layer reads: this one, or an upstream's mirror
+    (`all` and nothing mean this one; those views have no merged form)."""
+    from . import upstreams
+    name = _layer(r)
+    return env.kb if name in (None, "", "local", "all") else upstreams.layer_kb(env.kb, name)
+
+
+def _get_record(env, r):
+    from . import layered
+    res = layered.get(env.kb, r.path_params["id"], user=env.who(r), layer=_layer(r))
+    return {k: v for k, v in res.items() if k != "markdown"}
+
+
+def _copy(env, r, b):
+    ref = str(b.get("ref") or "")
+    return copy_plan(env.kb, ref) if b.get("plan") else env.start_copy(r, ref)
+
+
 def _routes() -> list[WebRoute]:
-    from . import graph, query, search as search_mod
+    from . import layered
     from .queue import reading_queue
-    from .reading import mark as mark_paper
     R = WebRoute
     return [
         R("/", "page"),
         R("/healthz", "health"),
         R("/api/overview", fn=lambda e, r, b: overview(e.kb, user=e.who(r))),
-        R("/api/nodes", fn=lambda e, r, b: nodes(e.kb)),
-        R("/api/papers", fn=lambda e, r, b: papers(e.kb, _q(r, "status"), _q(r, "sort", "added"), _q(r, "text"), user=e.who(r))),
-        R("/api/source/{id:path}", fn=lambda e, r, b: source_info(e.kb, r.path_params["id"])),
-        R("/api/search", fn=lambda e, r, b: search_mod.search(e.kb, _q(r, "q", ""), kind=_q(r, "kind"), limit=int(_q(r, "limit", 20)))),
-        R("/api/get/{id:path}", fn=lambda e, r, b: {k: v for k, v in query.get(e.kb, r.path_params["id"], user=e.who(r)).items()
-                                                     if k != "markdown"}),
-        R("/api/neighbors/{id:path}", fn=lambda e, r, b: graph.neighbors(e.kb, r.path_params["id"], relation=_q(r, "relation"),
-                                                                           direction=_q(r, "direction", "both"), depth=int(_q(r, "depth", 1)))),
-        R("/api/concepts", fn=lambda e, r, b: concepts(e.kb)),
-        R("/api/challenges", fn=lambda e, r, b: query.challenges(e.kb, status=_q(r, "status"), about=_q(r, "about"))),
-        R("/api/contradictions", fn=lambda e, r, b: query.contradictions(e.kb, about=_q(r, "about"))),
-        R("/api/timeline/{target:path}", fn=lambda e, r, b: query.timeline(e.kb, r.path_params["target"])),
-        R("/api/queue", fn=lambda e, r, b: reading_queue(e.kb, n=int(_q(r, "n", 20)), user=e.who(r))),
+        R("/api/nodes", fn=lambda e, r, b: nodes(_one_kb(e, r))),
+        R("/api/papers", fn=lambda e, r, b: papers(e.kb, _q(r, "status"), _q(r, "sort", "added"), _q(r, "text"), user=e.who(r),
+                                                   layer=_layer(r))),
+        R("/api/source/{id:path}", fn=lambda e, r, b: source_info(_one_kb(e, r), r.path_params["id"])),
+        R("/api/search", fn=lambda e, r, b: layered.search(e.kb, _q(r, "q", ""), kind=_q(r, "kind"), limit=int(_q(r, "limit", 20)),
+                                                           layer=_layer(r))),
+        R("/api/get/{id:path}", fn=lambda e, r, b: _get_record(e, r)),
+        R("/api/neighbors/{id:path}", fn=lambda e, r, b: layered.neighbors(e.kb, r.path_params["id"], relation=_q(r, "relation"),
+                                                                             direction=_q(r, "direction", "both"),
+                                                                             depth=int(_q(r, "depth", 1)), layer=_view_layer(r))),
+        R("/api/concepts", fn=lambda e, r, b: concepts(_one_kb(e, r))),
+        R("/api/challenges", fn=lambda e, r, b: layered.challenges(e.kb, status=_q(r, "status"), about=_q(r, "about"),
+                                                                   layer=_view_layer(r))),
+        R("/api/contradictions", fn=lambda e, r, b: layered.contradictions(e.kb, about=_q(r, "about"), layer=_view_layer(r))),
+        R("/api/timeline/{target:path}", fn=lambda e, r, b: layered.timeline(e.kb, r.path_params["target"], layer=_view_layer(r))),
+        R("/api/queue", fn=lambda e, r, b: reading_queue(e.kb, n=int(_q(r, "n", 20)), user=e.who(r), layer=_layer(r))),
+        R("/api/upstreams", fn=lambda e, r, b: {"upstreams": upstream_statuses(e.kb) if has_upstreams(e.kb) else []}),
+        R("/api/pull", fn=lambda e, r, b: e.start_pull(r, b.get("name")), method="POST"),
+        R("/api/copy", fn=_copy, method="POST"),
         R("/api/proposals", fn=lambda e, r, b: proposals(e.kb)),
         R("/api/proposals/{id}/{outcome:str}", fn=decide, method="POST"),
-        R("/api/mark", fn=lambda e, r, b: mark_paper(e.kb, b["paper_id"], b["status"], user=e.who(r)), method="POST"),
+        R("/api/mark", fn=lambda e, r, b: layered.mark(e.kb, b["paper_id"], b["status"], user=e.who(r), layer=b.get("layer")),
+          method="POST"),
         R("/api/inbox", "upload", upload_inbox, method="POST"),
         R("/api/unstage", fn=unstage, method="POST"),
         R("/api/plan", fn=plan, method="POST"),
@@ -602,7 +702,7 @@ def _routes() -> list[WebRoute]:
         R("/api/heal-upload", "upload", upload_heal_pdf, method="POST"),
         R("/api/retry-failed", fn=lambda e, r, b: e.start_retry_failed(r), method="POST"),
         R("/api/promote", fn=lambda e, r, b: e.start_promote(r, *promote_args(b)), method="POST"),
-        R("/api/ask", fn=lambda e, r, b: e.start_ask(r, b.get("question") or "", b.get("about")), method="POST"),
+        R("/api/ask", fn=lambda e, r, b: e.start_ask(r, b.get("question") or "", b.get("about"), b.get("layer")), method="POST"),
         R("/api/asks", fn=lambda e, r, b: e.asks(r)),
         R("/api/stream/{id}", "stream"),
         R("/{name}", "static"),

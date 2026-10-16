@@ -43,12 +43,58 @@ def kb_folder(cfg, slug: str) -> Path:
     return path
 
 
-def open_kb(cfg, db, kb_row: dict, user: str | None = None) -> KB:
+def open_kb(cfg, db, kb_row: dict, user: str | None = None, kb_scope: int | None = None, upstreams: bool = True) -> KB:
     """The hosted KB with its personal state in the database. With `user`,
-    the overlay serves that person only."""
+    the overlay serves that person only.
+
+    An `[[upstreams]]` entry whose url names another KB on this server
+    (`<public_base_url>/kb/<slug>`) is read in place, with no mirror:
+    `kb.upstream_resolver` opens it for `user` when their role there is at
+    least reader (and a KB-scoped token covers it), and returns None
+    otherwise, so the layer reads as "not available to you". Without a user
+    nothing resolves. An upstream KB is opened without upstreams of its own."""
     kb = KB(kb_folder(cfg, kb_row["slug"]))
     kb.personal_backend = DbOverlayBackend(db, kb_row["id"], bound_user=user)
+    if upstreams:
+        kb.upstream_resolver = lambda up: resolve_upstream(cfg, db, up, user, kb_scope)
     return kb
+
+
+def upstream_row(cfg, db, up) -> dict | None:
+    """The kbs row an upstream names on this server, or None."""
+    import sqlalchemy as sa
+    from urllib.parse import urlsplit
+
+    from . import db as D
+    slug = up.hosted_slug()
+    if not slug or not SLUG_RE.fullmatch(slug):
+        return None
+    mine, theirs = urlsplit(cfg.public_base_url), urlsplit(up.url or "")
+    if (theirs.scheme, theirs.netloc.lower()) != (mine.scheme, mine.netloc.lower()):
+        return None   # another server's KB: this one cannot answer for it
+    with db.read() as con:
+        return D.row_dict(con.execute(sa.select(D.kbs).where(D.kbs.c.slug == slug)).first())
+
+
+def resolve_upstream(cfg, db, up, user: str | None, kb_scope: int | None = None):
+    """The upstream's hosted KB for `user`, or None when they cannot read it."""
+    from . import authz
+    from .auth import find_user
+    if not user:
+        return None
+    row = upstream_row(cfg, db, up)
+    if row is None or (kb_scope is not None and kb_scope != row["id"]):
+        return None
+    with db.read() as con:
+        person = find_user(con, user)
+        if person is None:
+            return None
+        admin = bool(person["admin"]) or cfg.is_admin_email(person["email"]) or \
+            (cfg.mode == "token" and person["email"] == cfg.token_user)
+        role = authz.role_for(con, person, row["id"], admin)
+    if role is None:
+        return None
+    return open_kb(cfg, db, row, user=user, upstreams=False)
 
 
 def _git(root: Path, *args: str, check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:

@@ -46,7 +46,8 @@ from . import db as D, export, hosting
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
 ACTIVE = ("queued", "running")
 BASE_ENV = ("PATH", "HOME", "LANG", "TZ")
-CONTRIBUTOR_KINDS = ("add",)
+CONTRIBUTOR_KINDS = ("add", "copy")
+REF_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}:[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
 # What `add` accepts: a staged inbox file, a DOI, an arXiv id, or a web address. Anything else could
 # name a file on the server, which `add` would read.
 INBOX_RE = re.compile(r"inbox/[A-Za-z0-9._ -]{1,200}\.(pdf|bib)", re.I)
@@ -131,6 +132,13 @@ def _add(a):
     return argv + ["--on-duplicate", "add", *_num(a, "budget_usd")]
 
 
+def _copy(a):
+    ref = a.get("ref")
+    if not isinstance(ref, str) or not REF_RE.fullmatch(ref):
+        raise KBError("copy needs ref, UPSTREAM:PAPER_ID")
+    return ["copy", ref, *_num(a, "budget_usd")]
+
+
 def _promote(a):
     argv = ["promote", *_num(a, "budget_usd")]
     if a.get("key") is not None:
@@ -146,6 +154,7 @@ KINDS = {
     "promote": _promote,
     "heal": _heal,
     "add": _add,
+    "copy": _copy,
     "hygiene": lambda a: ["hygiene", *(["--no-model"] if _bool(a, "no_model") else []), *_num(a, "budget_usd")],
     "dedupe": lambda a: ["dedupe"],
     "synth": lambda a: ["synth", "--stale", *_num(a, "budget_usd")],
@@ -154,7 +163,7 @@ KINDS = {
 }
 ARG_KEYS = {"sync": {"retry_failed", "stale_limit", "budget_usd"}, "recard": {"older_than_model", "all", "only", "budget_usd"},
             "promote": {"budget_usd", "kind", "key"}, "heal": {"paper_id", "action", "value", "budget_usd"},
-            "add": {"items", "decisions", "budget_usd"}, "hygiene": {"no_model", "budget_usd"},
+            "add": {"items", "decisions", "budget_usd"}, "copy": {"ref", "budget_usd"}, "hygiene": {"no_model", "budget_usd"},
             "dedupe": set(), "synth": {"budget_usd"}, "reindex": set(), "validate": set()}
 
 
@@ -195,6 +204,7 @@ class Worker:
         self.running: dict[int, dict] = {}          # kb_id -> {"job": id, "proc": Popen | None}
         self.threads: list[threading.Thread] = []
         self.stopping = False
+        self.job_upstreams: dict[int, dict] = {}
 
     # Lifecycle ---------------------------------------------------------------------------------
     def recover(self) -> int:
@@ -233,7 +243,10 @@ class Worker:
         return False
 
     # Submitting -------------------------------------------------------------------------------
-    def submit(self, kb_row: dict, kind: str, args: dict | None, actor: str) -> dict:
+    def submit(self, kb_row: dict, kind: str, args: dict | None, actor: str, upstreams: dict | None = None) -> dict:
+        """`upstreams` maps the upstream names a `copy` reads to the hosted
+        KBs the caller was allowed to read ({name: {root, kb_id}}), checked
+        by the caller; jobrun opens only those."""
         if self.stopping:
             raise KBError("the server is shutting down")
         argv = build_argv(kind, args)
@@ -251,12 +264,14 @@ class Worker:
                     a = str(f)
                 out.append(a)
             argv = out
-        if kind in ("sync", "add") and kb.is_shared and "@" in actor:
+        if kind in ("sync", "add", "copy") and kb.is_shared and "@" in actor:
             argv += ["--user", actor]   # reading statuses a source sets on new papers go to the person who ran it
         with self.db.tx() as con:
             job_id = con.execute(D.jobs.insert().values(kb_id=kb_row["id"], kind=kind, argv=json.dumps(argv), status="queued",
                                                         actor=actor, created_at=now_utc()).returning(D.jobs.c.id)).scalar()
             D.audit_row(con, actor, "job.start", kb_row["slug"], job=job_id, kind=kind, argv=argv)
+        if upstreams:
+            self.job_upstreams[job_id] = upstreams
         self._dispatch()
         return self.get(job_id)
 
@@ -286,7 +301,7 @@ class Worker:
                     t.start()
 
     # Running ----------------------------------------------------------------------------------
-    def _env(self, kb, kb_row: dict) -> tuple[dict, list[str]]:
+    def _env(self, kb, kb_row: dict, job_id: int | None = None) -> tuple[dict, list[str]]:
         """(the job's environment, values to remove from its output). Built
         from an allowlist: nothing else from the server's environment
         reaches the job."""
@@ -296,6 +311,8 @@ class Worker:
         env.update({"ACADUS_PROGRESS": "1", "ACADUS_SERVER_KB_ID": str(kb_row["id"]), "ACADUS_SERVER_KB_ROOT": str(kb.root),
                     "ACADUS_SERVER_DB_URL": self.cfg.job_db_url(), "PYTHONUNBUFFERED": "1",
                     "ACADUS_SERVER_PROVIDER": json.dumps(prov.overrides())})
+        if job_id in self.job_upstreams:
+            env["ACADUS_SERVER_UPSTREAMS"] = json.dumps(self.job_upstreams.pop(job_id))
         hidden = []
         if prov.base_url_env and os.environ.get(prov.base_url_env):
             env[prov.base_url_env] = os.environ[prov.base_url_env]
@@ -330,7 +347,7 @@ class Worker:
         log_rel = f"jobs/{job['id']}.log"
         log_path = self.cfg.data_dir / log_rel
         before = hosting.head(kb.root)
-        env, hidden = self._env(kb, kb_row)
+        env, hidden = self._env(kb, kb_row, job["id"])
         values: dict = {"log_path": log_rel, "head_before": before}
         timed_out = threading.Event()
         out_lines: list[str] = []
