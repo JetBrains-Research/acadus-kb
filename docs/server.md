@@ -102,6 +102,7 @@ allowed_domains = ["example.org"]
 session_secret_env = "ACADUS_SESSION_SECRET"
 session_hours = 168
 import_dirs = []
+trusted_proxies = []
 mcp_cache_size = 64
 job_database_url = ""
 job_database_url_env = ""
@@ -176,6 +177,7 @@ allowed_remote_prefixes = ["https://github.com/JetBrains-Research/"]
 | `server.session_secret_env` | `ACADUS_SESSION_SECRET` | The key that signs browser cookies (at least 16 characters). Required in `oidc` mode; elsewhere a missing key means a random one per process, and sessions end at restart |
 | `server.session_hours` | `168` | How long a browser session lasts |
 | `server.import_dirs` | `[]` | Folders the HTTP API may import KBs from. The CLI can import from anywhere |
+| `server.trusted_proxies` | `[]` | CIDRs (or single addresses) of reverse proxies in front of the server. Only when a request's immediate peer is inside one of them is `X-Forwarded-For` read: the right-most address in it that is not itself a trusted proxy becomes the client address the sign-in rate limit keys on. A request from any other peer is keyed on its own address, whatever the header says, so a client cannot pick its own key. An unparseable header, or one with only trusted addresses, falls back to the peer |
 | `server.mcp_cache_size` | `64` | Built MCP servers kept in memory for `/kb/<slug>/mcp`, one per KB, role, user, and token scope; at least 1 |
 | `server.job_database_url` | empty | The database URL job processes use, for a role limited to the overlay tables ([Jobs](#a-database-role-for-jobs)). Empty: the server's own |
 | `server.job_database_url_env` | empty | Read that URL from this variable instead |
@@ -187,7 +189,7 @@ allowed_remote_prefixes = ["https://github.com/JetBrains-Research/"]
 | `auth.token_user` | `admin@localhost` | Token mode: the account the bootstrap token signs in as (always an admin) |
 | `auth.pat_default_days`, `auth.pat_max_days` | `90`, `365` | Personal access token lifetime when none is given, and the longest allowed |
 | `auth.pat_max_per_user` | `50` | Live (not revoked, not expired) tokens one person may hold |
-| `auth.login_rate_per_minute` | `30` | Requests to `/auth/login` and the OIDC callback per client address per minute; more get 429. Behind a proxy the address is the proxy's, so set this for the whole organization |
+| `auth.login_rate_per_minute` | `30` | Requests to `/auth/login` and the OIDC callback per client address per minute; more get 429. Behind a reverse proxy the address is the proxy's unless `server.trusted_proxies` names it; without that, set this for the whole organization |
 | `auth.oidc.issuer` | empty | The OIDC issuer; its discovery document is read from `<issuer>/.well-known/openid-configuration`. Must be `https://` (plain `http://` only on a loopback address) |
 | `auth.oidc.client_id` | empty | The OAuth client id |
 | `auth.oidc.client_secret_env` | `ACADUS_OIDC_CLIENT_SECRET` | The variable that holds the client secret |
@@ -913,7 +915,7 @@ audit row listing the folders it removed.
 | What | Limit |
 |---|---|
 | Request bodies | 1 MB (uploads to the inbox and for healing: 80 MB; a contribution's payload 1 MB, its PDF 80 MB) |
-| Sign-in requests | `auth.login_rate_per_minute` per client address |
+| Sign-in requests | `auth.login_rate_per_minute` per client address (the proxy's own address, or the client's behind a proxy listed in `server.trusted_proxies`) |
 | Live tokens per person | `auth.pat_max_per_user` |
 | Questions answered at once | `jobs.max_concurrent_asks`; each one is capped by the KB's `web.ask_max_turns`, `web.ask_budget_usd`, and `web.ask_timeout_s`, each held to the server's `limits.ask_*` ceiling when one is set |
 | Job run time | `jobs.timeout_s` |

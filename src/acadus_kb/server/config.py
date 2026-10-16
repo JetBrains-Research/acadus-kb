@@ -7,6 +7,7 @@ committed or mounted from a ConfigMap. A mode that needs a secret refuses to
 start without it (fail closed)."""
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import tomllib
@@ -33,6 +34,7 @@ allowed_domains = []                   # email domains that may sign in; ["*"] a
 session_secret_env = "ACADUS_SESSION_SECRET"
 session_hours = 168
 import_dirs = []                       # folders the HTTP API may import KBs from (the CLI may import any)
+trusted_proxies = []                   # CIDRs of reverse proxies whose X-Forwarded-For is believed (rate limits key on the client address)
 mcp_cache_size = 64                    # built MCP servers kept in memory, one per KB, role, user, and token scope
 job_database_url = ""                  # optional: a database role for job processes limited to the overlay tables
 job_database_url_env = ""              # or read that URL from this variable
@@ -156,6 +158,7 @@ class ServerConfig:
     session_hours: float = 168
     import_dirs: list[Path] = field(default_factory=list)
     mcp_cache_size: int = 64
+    trusted_proxies: list[str] = field(default_factory=list)
     job_database_url: str = ""
     job_database_url_env: str = ""
     mode: str = "token"
@@ -242,6 +245,9 @@ class ServerConfig:
             out[key] = cast(min(cast(own), ceiling)) if own not in (None, "") else cast(ceiling)
         return out
 
+    def trusted_networks(self) -> list:
+        return [ipaddress.ip_network(c, strict=False) for c in self.trusted_proxies]
+
     def secret(self, env: str) -> str | None:
         return os.environ.get(env) or None if env else None
 
@@ -327,6 +333,7 @@ def from_dict(data: dict, base: Path | None = None, path: Path | None = None) ->
         import_dirs=[(Path(p).expanduser() if Path(p).expanduser().is_absolute() else base / p).resolve()
                      for p in _str_list(srv.get("import_dirs"), "server.import_dirs")],
         mcp_cache_size=int(srv.get("mcp_cache_size", 64)),
+        trusted_proxies=_str_list(srv.get("trusted_proxies"), "server.trusted_proxies"),
         job_database_url=str(srv.get("job_database_url") or ""),
         job_database_url_env=str(srv.get("job_database_url_env") or ""),
         mode=str(auth.get("mode") or "token"),
@@ -400,6 +407,11 @@ def validate(cfg: ServerConfig) -> None:
         raise KBError("auth.mode = \"header\" needs auth.proxy_secret_env")
     if cfg.pat_default_days < 1 or cfg.pat_max_days < cfg.pat_default_days:
         raise KBError("auth.pat_default_days must be at least 1 and at most auth.pat_max_days")
+    for cidr in cfg.trusted_proxies:
+        try:
+            ipaddress.ip_network(cidr, strict=False)
+        except ValueError:
+            raise KBError(f"server.trusted_proxies: {cidr!r} is not an address or a CIDR such as 10.0.0.0/8")
     if cfg.mcp_cache_size < 1:
         raise KBError("server.mcp_cache_size must be at least 1")
     if cfg.session_hours <= 0:

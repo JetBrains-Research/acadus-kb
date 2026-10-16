@@ -523,6 +523,10 @@ M11a fixes and polish (multi-tenancy work).
 - Hosted MCP performance: `/kb/<slug>/mcp` builds the MCP server and lists the KB's files once per
   KB, role, user, layer selection, tool set, and token scope, then reuses it until the KB's HEAD,
   index file, or config file changes. `server.mcp_cache_size` (new, default 64) bounds the cache.
+- Rate limits behind a proxy: `server.trusted_proxies` (CIDR list, default empty). When a request's
+  immediate peer is in the list, the sign-in rate limit keys on the right-most `X-Forwarded-For`
+  address that is not itself a trusted proxy; a request from any other peer is keyed on its own
+  address, so a spoofed header buys nothing.
 
 ## 1.1.0 (2026-10-04)
 
