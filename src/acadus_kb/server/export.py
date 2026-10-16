@@ -148,9 +148,12 @@ class Exporter:
             head = None
         self.last[slug] = {**res, "head": head if res["status"] == "pushed" else None}
         if res["status"] == "failed":
-            with self.db.tx() as con:
-                from . import db as D
-                D.audit_row(con, "system", "export.failed", slug, error=res.get("error"), source="web-commit")
+            try:
+                with self.db.tx() as con:
+                    from . import db as D
+                    D.audit_row(con, "system", "export.failed", slug, error=res.get("error"), source="web-commit")
+            except Exception:   # a database that is gone (shutdown) has nowhere to record it
+                pass
 
     def flush(self) -> None:
         """Cancels the timers and pushes every KB that changed since its last push."""

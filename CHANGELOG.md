@@ -527,6 +527,12 @@ M11a fixes and polish (multi-tenancy work).
   immediate peer is in the list, the sign-in rate limit keys on the right-most `X-Forwarded-For`
   address that is not itself a trusted proxy; a request from any other peer is keyed on its own
   address, so a spoofed header buys nothing.
+- Server ledger rows for contribution approvals: when a maintainer approves a contributed paper and
+  its card is taken as sent or re-checked against a contributed PDF, the server ledger gets a
+  `reused` row for the approver and the approving KB with the saving. The ledger has a new nullable
+  `producer` column (migration 5, an `ALTER TABLE ... ADD COLUMN`): the contributor for a
+  contributed card, the publisher for a cached card. `GET /api/ledger?by=producer`,
+  `acadus-kb ledger --server --by producer`, and the Ledger page group by it.
 
 ## 1.1.0 (2026-10-04)
 

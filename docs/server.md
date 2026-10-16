@@ -682,7 +682,7 @@ Storage and limits:
 | `cache_entries` | One row per card: key, text hash, card version, model, effort, producer (email text), cost, time, fingerprint, metadata, card |
 | `cache_index` | Work ids, the 32 LSH bands of the fingerprint, and the bands of the title, under one index on kind and value |
 | `cache_daily` | Lookups, hits, candidate searches, and publishes per day |
-| `ledger` | One row per card paid, reused, or kept: time, person, knowledge base, event, cost or saving, model, paper id |
+| `ledger` | One row per card paid, reused, or kept: time, person, knowledge base, event, cost or saving, model, paper id, and the producer of a reused card |
 
 - The first write of a key wins, on SQLite and on Postgres. Two jobs that card
   the same text at once leave one record; the second publish returns `stored: false`.
@@ -713,7 +713,7 @@ still appear in the ledger, and publish nothing.
 knowledge base's rail), and `acadus-kb ledger --server` show who paid for
 cards and what reuse saved. A person sees their own rows, a knowledge base's
 maintainers see every row of that knowledge base, and admins see everything.
-The page groups by knowledge base, person, or day, over all time or the last 7
+The page groups by knowledge base, person, day, or card producer, over all time or the last 7
 or 30 days, and shows the totals and your own. Details of what is recorded are in
 [paper-cache.md](paper-cache.md#the-servers-ledger).
 
