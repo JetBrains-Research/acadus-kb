@@ -25,6 +25,7 @@ reaches the remote."""
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import shlex
 import subprocess
@@ -33,6 +34,7 @@ import time
 from pathlib import Path
 
 PUSH_TIMEOUT_S = 300
+log = logging.getLogger(__name__)
 
 
 def redact(text: str, secrets_: list[str]) -> str:
@@ -147,6 +149,8 @@ class Exporter:
             res = {"status": "failed", "error": f"server error: {type(e).__name__}"}
             head = None
         self.last[slug] = {**res, "head": head if res["status"] == "pushed" else None}
+        if res["status"] == "pushed":
+            log.debug("exported %s at %s", slug, (head or "")[:12])   # successes are not audited
         if res["status"] == "failed":
             try:
                 with self.db.tx() as con:

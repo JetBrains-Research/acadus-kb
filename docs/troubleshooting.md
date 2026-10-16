@@ -72,6 +72,19 @@ effort. With `anthropic-sdk`, a limit above 21333 tokens streams the request
 needs a limit at or below that. The call was billed, and the run log records
 its tokens and cost.
 
+**A 400 about `max_tokens` or `max_completion_tokens`.** Some models allow
+fewer output tokens than the 64000 default. When an endpoint rejects the
+request with a 400 that names the parameter and says the value is over a
+limit, the provider retries once: with the limit the error states, else with
+half the value, never below 4096. The value that works is remembered per
+endpoint and model in `.acadus-kb/cache/provider-capabilities.json` (key
+`max_tokens`), and later calls start from it, held to the lower of that and
+`provider.max_output_tokens`. This applies to `openai-compatible` (structured
+calls and Ask) and to `anthropic-sdk`. A model whose real limit is below 4096
+is still asked for 4096; set `provider.max_output_tokens` and delete the
+remembered entry if the endpoint keeps refusing. If the retry is refused too,
+the error is raised and nothing is remembered.
+
 **A failed call shows a cost.** A call that reached the model and failed (cut
 off, refused, invalid after the repair turn) is billed by the provider. The run
 log entry has `ok: false`, the call's `usage` and `total_cost_usd`, the run's

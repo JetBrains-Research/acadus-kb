@@ -41,7 +41,7 @@ import time
 import jsonschema
 import requests
 
-from . import (DEFAULT_MAX_OUTPUT_TOKENS, ChatTurn, Provider, ProviderError, ToolCall, ToolResult, Usage, public_endpoint, scrub_url)
+from . import (DEFAULT_MAX_OUTPUT_TOKENS, ChatTurn, names_token_limit, reduced_limit, Provider, ProviderError, ToolCall, ToolResult, Usage, public_endpoint, scrub_url)
 
 RUNGS = ("json_schema", "tool", "text")
 MODES = ("auto", *RUNGS)
@@ -373,6 +373,30 @@ class OpenAICompatible(Provider):
             except OSError:
                 pass
 
+    def _limit(self, model: str, wanted: int | None = None) -> int:
+        """The output-token limit for a call: the configured (or asked-for) value, held to the limit this
+        endpoint was found to accept for this model."""
+        value = wanted or self.max_tokens
+        learned = self.capabilities(model).get("max_tokens")
+        return min(value, int(learned)) if learned else value
+
+    @staticmethod
+    def _token_key(body: dict) -> str:
+        return "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
+
+    def _shrink(self, body: dict, message: str) -> int | None:
+        """After a 400 that complains about the output-token value: lowers it in `body` (to the limit
+        the message states, else half) and returns the new value; None when the message is about
+        something else."""
+        key = self._token_key(body)
+        if not names_token_limit(message, "max_tokens", "max_completion_tokens"):
+            return None
+        new = reduced_limit(message, int(body[key]))
+        if new >= int(body[key]):
+            return None
+        body[key] = new
+        return new
+
     # HTTP --------------------------------------------------------------------------------
     def _headers(self) -> dict:
         headers = {"Content-Type": "application/json", **self.extra_headers}
@@ -489,7 +513,7 @@ class OpenAICompatible(Provider):
 
     def _body(self, rung: str, system_prompt: str, user: str, schema: dict, strict: dict | None, model: str,
               effort: str | None, token_param: str) -> dict:
-        body: dict = {"model": model, token_param: self.max_tokens}
+        body: dict = {"model": model, token_param: self._limit(model)}
         if effort:
             body["reasoning_effort"] = effort
         system = system_prompt
@@ -535,7 +559,8 @@ class OpenAICompatible(Provider):
         token_param = caps.get("token_param") or "max_tokens"
         body = self._body(rung, system_prompt, user, schema, strict if rung == "json_schema" else None, model, send,
                           token_param)
-        for _ in range(3):
+        shrunk = None
+        for _ in range(4):
             try:
                 resp, headers = self._post(body, attempts)
                 break
@@ -550,9 +575,13 @@ class OpenAICompatible(Provider):
                     token_param = "max_completion_tokens"
                     self._remember(model, token_param=token_param)
                     continue
+                if shrunk is None and (shrunk := self._shrink(body, e.message)) is not None:
+                    continue    # once: the limit the endpoint stated, else half
                 raise
         else:
             raise ProviderError("the endpoint kept rejecting the request after adjusting it", attempts)
+        if shrunk is not None:
+            self._remember(model, max_tokens=shrunk)    # it worked: keep it for this endpoint and model
         usage = self._usage_of(resp, headers, model)
         total[0] = self._add(total[0], usage)
         used_strict = rung == "json_schema" and strict is not None
@@ -560,7 +589,7 @@ class OpenAICompatible(Provider):
         if choice.get("finish_reason") == "length":
             attempts.append({"attempt": len(attempts) + 1, "rung": rung, "error": "output cut off by max_tokens",
                              "total_cost_usd": usage.total_cost_usd})
-            raise ProviderError(f"the reply was cut off at {self.max_tokens} tokens; raise provider.max_output_tokens",
+            raise ProviderError(f"the reply was cut off at {body[self._token_key(body)]} tokens; raise provider.max_output_tokens",
                                 attempts)
         candidates, raw = self._reply_text(resp, rung)
         parsed, error = _first_valid(candidates, schema, used_strict)
@@ -632,7 +661,7 @@ class OpenAICompatible(Provider):
         return [{"role": "tool", "tool_call_id": r.call.id, "content": r.content} for r in results]
 
     def _chat_body(self, messages, tools, model, effort, system, max_tokens, caps: dict) -> dict:
-        body: dict = {"model": model, caps.get("token_param") or "max_tokens": max_tokens or self.max_tokens,
+        body: dict = {"model": model, caps.get("token_param") or "max_tokens": self._limit(model, max_tokens),
                       "messages": ([{"role": "system", "content": system}] if system else []) + list(messages)}
         if tools:
             body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
@@ -649,7 +678,8 @@ class OpenAICompatible(Provider):
         caps = self.capabilities(model)
         body = self._chat_body(messages, tools, model, effort, system, max_tokens, caps)
         attempts: list = []
-        for _ in range(6):
+        shrunk = None
+        for _ in range(7):
             try:
                 resp, headers = self._post(body, attempts, stream=bool(body.get("stream")))
                 break
@@ -661,6 +691,8 @@ class OpenAICompatible(Provider):
                 elif "max_tokens" in body and "max_completion_tokens" in text:
                     body["max_completion_tokens"] = body.pop("max_tokens")
                     self._remember(model, token_param="max_completion_tokens")
+                elif shrunk is None and (shrunk := self._shrink(body, e.message)) is not None:
+                    pass    # once: the limit the endpoint stated, else half
                 elif "stream_options" in body and "stream_options" in text:
                     del body["stream_options"]
                 elif body.get("stream") and "stream" in text:
@@ -676,6 +708,8 @@ class OpenAICompatible(Provider):
                     raise ProviderError(f"the endpoint rejected the request: {e.message}", attempts)
         else:
             raise ProviderError("the endpoint kept rejecting the request after adjusting it", attempts)
+        if shrunk is not None:
+            self._remember(model, max_tokens=shrunk)
         if body.get("stream") and "event-stream" in (headers.get("content-type") or "").lower():
             data = self._read_stream(resp, on_text)
         else:

@@ -806,7 +806,7 @@ at most once per `export.debounce_s` and the last change always reaches the
 remote. A change still waiting when the server stops is pushed during
 shutdown. A push that fails has no job row to hold its error, so it is written
 to the audit log as `export.failed` (target the KB's slug, with the error and
-`source: web-commit`); the request that made the change is not affected.
+`source: web-commit`); the request that made the change is not affected. A successful push is logged at debug level only (logger `acadus_kb.server.export`), with no audit row.
 
 Only a server admin sets a KB's export remote (`PUT /kb/<slug>/api/export`,
 `PATCH /api/admin/kbs/<slug>`, or `server kb export`), because the server's

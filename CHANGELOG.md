@@ -535,6 +535,12 @@ M11a fixes and polish (multi-tenancy work).
   `acadus-kb ledger --server --by producer`, and the Ledger page group by it.
 - Documented that an Ask in progress is lost when the server restarts (its stream ends and the
   answer is not saved); see `docs/server.md` Limits and `docs/troubleshooting.md`.
+- Output-limit 400s are retried once. For `openai-compatible` (structured calls and Ask) and
+  `anthropic-sdk` (structured calls and Ask), a 400 that names `max_tokens` or `max_completion_tokens`
+  and says the value is over the model's limit is retried with the limit the error states, else
+  half the value (never below 4096). The working value is remembered per (endpoint, model) as
+  `max_tokens` in `.acadus-kb/cache/provider-capabilities.json`, which `anthropic-sdk` now writes
+  too. Successful in-process export pushes are logged at debug level only.
 
 ## 1.1.0 (2026-10-04)
 
