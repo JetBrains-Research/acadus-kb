@@ -124,6 +124,26 @@ full text, its ids were merged and its text was not used. If it matched a
 `dedupe-papers` proposal it files. The kept record is the one with more
 extracted work.
 
+**A paper has the title or DOI of a different paper.** Enrichment services
+sometimes answer for an id with another paper's record (OpenAlex work
+`W3177813494`, the Codex paper, carried the DOI and title of an unrelated
+paper). A new record is protected: the primary source's title and authors
+(arXiv for an arXiv id, Crossref for a DOI, the PDF or Zotero record when
+that is the input) are authoritative, and a record from OpenAlex, Semantic
+Scholar, or a search joins only when its title is at least 90% similar after
+normalization and its year is within one year. A record that does not match is
+dropped with its ids, and the run summary (`metadata_warnings`), the run log
+(`metadata-identity-mismatch` events), and the paper's source panel
+(`.acadus-kb/cache/meta/<paper_id>.acquire.json`, `warnings`) name it. To
+repair a record made before this check, edit its frontmatter: correct
+`title`, `authors`, and `year`, remove the wrong `doi` (and `openalex`) from
+`source_ids`, and set `human_reviewed: false`. Then run `acadus-kb heal
+<paper_id> --arxiv <id>` (or `--doi`) to attach the right id and retry the
+text ladder. The paper id stays as it is. `acadus-kb dedupe` and `validate`
+read such records without error. When the paper that really owns the wrong DOI
+is also in the library, `dedupe` proposes merging the two; reject that proposal
+before you edit the record.
+
 ## Vocabulary
 
 **A concept has enough papers but does not promote.** The Concepts view

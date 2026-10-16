@@ -489,6 +489,17 @@ behind the server's sign-in and roles. See `docs/server.md`,
   there; Pull reports `hosted`, and Copy into my KB is a `copy` job
   (contributor here, reader on the upstream).
 
+M11a fixes and polish (multi-tenancy work).
+- Metadata identity guard (also a fix for main). A paper's title and authors come from its primary
+  source: the PDF or Zotero record when that is the input, else Crossref for a DOI, else arXiv for
+  an arXiv id. An OpenAlex, Semantic Scholar, or search record contributes ids and fields only when
+  its normalized title is at least 0.90 similar (the dedupe scorer's normalization) and its year is
+  within one year; otherwise its ids are dropped and a warning goes to the paper's acquire log
+  (`warnings`), the run log, and the run summary (`metadata_warnings`). This stops a corrupted
+  OpenAlex work (W3177813494 answered for `arXiv:2107.03374` with another paper's DOI and title)
+  from renaming a paper or changing its id. `docs/troubleshooting.md` explains how to repair a
+  record that already has the mismatch.
+
 ## 1.1.0 (2026-10-04)
 
 Fixes and additions for running several knowledge bases side by side, as
