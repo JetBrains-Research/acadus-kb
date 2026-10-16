@@ -45,12 +45,12 @@ def _load_server_class():
         return FastMCP, False
 
 
-def _wrap(kb, t: Tool, who):
+def _wrap(kb, t: Tool, who, role=None, source: str = "mcp"):
     """The MCP function for a registry tool: the handler's own signature
     minus `kb` and `ctx`, so the framework derives the same input schema the
     registry holds, and each call builds a Ctx for the current user."""
     def fn(**kwargs):
-        return t.handler(kb, Ctx(user=who()), **kwargs)
+        return t.handler(kb, Ctx(user=who(), role=role, source=source), **kwargs)
 
     sig = inspect.signature(t.handler)
     fn.__name__ = t.name
@@ -59,12 +59,13 @@ def _wrap(kb, t: Tool, who):
     return fn
 
 
-def build_server(kb, user=None, role=None, tools=None):
+def build_server(kb, user=None, role=None, tools=None, source: str = "mcp"):
     """`user` is the person whose reading state and notes `get`, `queue`, and
     `mark` use in a shared KB: an email, or a function returning the current
     one (a server resolves it per request). A personal KB ignores it.
     `role` limits the tools to those that role may call (None: all, as on a
-    local KB); `tools` names the ones to offer (None: all)."""
+    local KB); `tools` names the ones to offer (None: all). `source` is who
+    a filed proposal says it came from (the org server passes the email)."""
     def who():
         return user() if callable(user) else user
 
@@ -74,7 +75,7 @@ def build_server(kb, user=None, role=None, tools=None):
         kwargs["version"] = __version__
     server = Server(**kwargs)
     for t in select(names=tools, role=role):
-        server.tool(description=t.description)(_wrap(kb, t, who))
+        server.tool(description=t.description)(_wrap(kb, t, who, role, source))
     _register_resources(server, kb, v2)
     return server
 

@@ -10,9 +10,19 @@ next start and is not rerun.
 
 Only the commands in `KINDS` can run, each with typed, checked arguments,
 and argv is a list (no shell), so nothing a request sends becomes a flag or
-a path. The subprocess gets the server's model key (`jobs.model_key_env`)
-under the name the KB's provider reads, and none of the server's own
-secrets. The key is removed from every line before the log is written.
+a path. `add` is the one kind a contributor may start; the rest need a
+maintainer.
+
+The subprocess gets an explicit environment: PATH, HOME, LANG, TZ, the
+variables named in `jobs.pass_env`, the server's model key
+(`jobs.model_key_env`) under the name `[provider]` in server.toml chooses,
+and the database URL (`server.job_database_url` when set, a role limited to
+the overlay tables). Nothing else from the server's environment reaches it.
+The `[provider]` table also replaces the KB's own provider kind, endpoint,
+key variable, and models (jobrun applies it), so a KB's config cannot send
+the key elsewhere. The key is removed from every line before the log is
+written. A job still running after `jobs.timeout_s` is killed and marked
+`timed-out`.
 
 After a job, if HEAD moved and the KB has an export remote, the worker
 pushes (`export.push`); the outcome goes on the job row."""
@@ -21,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -34,6 +45,14 @@ from . import db as D, export, hosting
 
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
 ACTIVE = ("queued", "running")
+BASE_ENV = ("PATH", "HOME", "LANG", "TZ")
+CONTRIBUTOR_KINDS = ("add",)
+# What `add` accepts: a staged inbox file, a DOI, an arXiv id, or a web address. Anything else could
+# name a file on the server, which `add` would read.
+INBOX_RE = re.compile(r"inbox/[A-Za-z0-9._ -]{1,200}\.(pdf|bib)", re.I)
+LABEL_RE = re.compile(r"(10\.\d{4,9}/\S{1,300}|(arxiv:)?\d{4}\.\d{4,5}(v\d+)?|https?://\S{1,500})", re.I)
+UPLOAD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(txt|pdf)")
+DECISION_RE = re.compile(r"skip|add|attach:[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
 
 
 def _bool(args: dict, key: str) -> bool:
@@ -71,18 +90,62 @@ def _recard(a):
     return argv + (["--only", *only] if only else [])
 
 
+def _plain(value, what: str, limit: int = 500) -> str:
+    if not isinstance(value, str) or not value or len(value) > limit or value.startswith("-") or \
+            any(c.isspace() or ord(c) < 32 for c in value):
+        raise KBError(f"{what} must be one word of at most {limit} characters, not starting with -")
+    return value
+
+
 def _heal(a):
     pid = a.get("paper_id")
     if not isinstance(pid, str) or not ID_RE.fullmatch(pid):
         raise KBError("heal needs a paper_id")
-    return ["heal", pid, "--retry", *_num(a, "budget_usd")]
+    action = a.get("action") or "retry"
+    if action == "retry":
+        return ["heal", pid, "--retry", *_num(a, "budget_usd")]
+    if action in ("doi", "arxiv", "url"):
+        return ["heal", pid, f"--{action}", _plain(a.get("value"), action), *_num(a, "budget_usd")]
+    if action in ("text", "pdf"):
+        name = a.get("value")
+        if not isinstance(name, str) or not UPLOAD_RE.fullmatch(name) or not name.endswith(".txt" if action == "text" else ".pdf"):
+            raise KBError(f"heal with {action} needs the name of an uploaded file")
+        return ["heal", pid, f"--{action}", f".acadus-kb/uploads/{name}", *_num(a, "budget_usd")]
+    raise KBError("heal action is retry, doi, arxiv, url, text, or pdf")
+
+
+def _add(a):
+    items = a.get("items")
+    if not isinstance(items, list) or not items or len(items) > 200:
+        raise KBError("add needs items: 1 to 200 staged inbox files, DOIs, arXiv ids, or URLs")
+    for it in items:
+        if not isinstance(it, str) or not (INBOX_RE.fullmatch(it) and ".." not in it or LABEL_RE.fullmatch(it)):
+            raise KBError(f"not a staged inbox file, DOI, arXiv id, or URL: {str(it)[:80]!r}")
+    decisions = a.get("decisions") or {}
+    if not isinstance(decisions, dict) or len(decisions) > 200 or not all(
+            isinstance(k, str) and len(k) <= 600 and isinstance(v, str) and DECISION_RE.fullmatch(v) for k, v in decisions.items()):
+        raise KBError("decisions map each item to skip, add, or attach:<paper id>")
+    argv = ["add", *items]
+    if decisions:
+        argv += ["--decisions", json.dumps(decisions, ensure_ascii=False, sort_keys=True)]
+    return argv + ["--on-duplicate", "add", *_num(a, "budget_usd")]
+
+
+def _promote(a):
+    argv = ["promote", *_num(a, "budget_usd")]
+    if a.get("key") is not None:
+        if a.get("kind") not in ("concept", "challenge"):
+            raise KBError("kind must be concept or challenge")
+        argv += ["--kind", a["kind"], "--key", _plain(a["key"], "key", 300)]
+    return argv
 
 
 KINDS = {
     "sync": _sync,
     "recard": _recard,
-    "promote": lambda a: ["promote", *_num(a, "budget_usd")],
+    "promote": _promote,
     "heal": _heal,
+    "add": _add,
     "hygiene": lambda a: ["hygiene", *(["--no-model"] if _bool(a, "no_model") else []), *_num(a, "budget_usd")],
     "dedupe": lambda a: ["dedupe"],
     "synth": lambda a: ["synth", "--stale", *_num(a, "budget_usd")],
@@ -90,7 +153,8 @@ KINDS = {
     "validate": lambda a: ["validate"],
 }
 ARG_KEYS = {"sync": {"retry_failed", "stale_limit", "budget_usd"}, "recard": {"older_than_model", "all", "only", "budget_usd"},
-            "promote": {"budget_usd"}, "heal": {"paper_id", "budget_usd"}, "hygiene": {"no_model", "budget_usd"},
+            "promote": {"budget_usd", "kind", "key"}, "heal": {"paper_id", "action", "value", "budget_usd"},
+            "add": {"items", "decisions", "budget_usd"}, "hygiene": {"no_model", "budget_usd"},
             "dedupe": set(), "synth": {"budget_usd"}, "reindex": set(), "validate": set()}
 
 
@@ -106,10 +170,8 @@ def build_argv(kind: str, args: dict | None) -> list[str]:
     return KINDS[kind](args)
 
 
-def provider_key_env(kb) -> str:
-    if kb.config.get("provider.kind") == "openai-compatible":
-        return kb.config.get("provider.api_key_env") or "OPENAI_API_KEY"
-    return "ANTHROPIC_API_KEY"
+def min_role(kind: str) -> str:
+    return "contributor" if kind in CONTRIBUTOR_KINDS else "maintainer"
 
 
 def job_public(row: dict, slug: str | None = None, maintainer: bool = True) -> dict:
@@ -176,7 +238,20 @@ class Worker:
             raise KBError("the server is shutting down")
         argv = build_argv(kind, args)
         kb = hosting.open_kb(self.cfg, self.db, kb_row)
-        if kind == "sync" and kb.is_shared and "@" in actor:
+        if kind == "add":
+            # Staged files go in as absolute paths, as `serve web` passes them, so the
+            # duplicate decisions the Drop page made (keyed by that path) still match.
+            inbox = (kb.root / "inbox").resolve()
+            out = []
+            for a in argv:
+                if INBOX_RE.fullmatch(a):
+                    f = (kb.root / a).resolve()
+                    if f.parent != inbox or not f.is_file():
+                        raise KBError(f"not a staged inbox file: {a}")
+                    a = str(f)
+                out.append(a)
+            argv = out
+        if kind in ("sync", "add") and kb.is_shared and "@" in actor:
             argv += ["--user", actor]   # reading statuses a source sets on new papers go to the person who ran it
         with self.db.tx() as con:
             job_id = con.execute(D.jobs.insert().values(kb_id=kb_row["id"], kind=kind, argv=json.dumps(argv), status="queued",
@@ -212,14 +287,22 @@ class Worker:
 
     # Running ----------------------------------------------------------------------------------
     def _env(self, kb, kb_row: dict) -> tuple[dict, list[str]]:
-        drop = set(self.cfg.secret_env_names()) | {"ACADUS_USER", "ACADUS_KB_ROOT", "ACADUS_WEB_TOKEN"}
-        env = {k: v for k, v in os.environ.items() if k not in drop}
+        """(the job's environment, values to remove from its output). Built
+        from an allowlist: nothing else from the server's environment
+        reaches the job."""
+        withheld = set(self.cfg.secret_env_names())
+        env = {k: os.environ[k] for k in (*BASE_ENV, *self.cfg.job_pass_env) if k in os.environ and k not in withheld}
+        prov = self.cfg.provider
         env.update({"ACADUS_PROGRESS": "1", "ACADUS_SERVER_KB_ID": str(kb_row["id"]), "ACADUS_SERVER_KB_ROOT": str(kb.root),
-                    "ACADUS_SERVER_DB_URL": self.cfg.db_url(), "PYTHONUNBUFFERED": "1"})
+                    "ACADUS_SERVER_DB_URL": self.cfg.job_db_url(), "PYTHONUNBUFFERED": "1",
+                    "ACADUS_SERVER_PROVIDER": json.dumps(prov.overrides())})
         hidden = []
+        if prov.base_url_env and os.environ.get(prov.base_url_env):
+            env[prov.base_url_env] = os.environ[prov.base_url_env]
+            hidden.append(os.environ[prov.base_url_env])   # a gateway URL can carry a secret path segment
         key = self.cfg.secret(self.cfg.model_key_env)
         if key:
-            env[provider_key_env(kb)] = key
+            env[prov.key_env()] = key
             hidden.append(key)
         for name in self.cfg.secret_env_names():
             v = os.environ.get(name)
@@ -249,6 +332,7 @@ class Worker:
         before = hosting.head(kb.root)
         env, hidden = self._env(kb, kb_row)
         values: dict = {"log_path": log_rel, "head_before": before}
+        timed_out = threading.Event()
         out_lines: list[str] = []
         code = None
         try:
@@ -258,19 +342,27 @@ class Worker:
                 try:
                     proc = subprocess.Popen([*self.command, *json.loads(job["argv"])], stdout=subprocess.PIPE,
                                             stderr=subprocess.STDOUT, text=True, env=env, cwd=str(kb.root),
-                                            stdin=subprocess.DEVNULL, errors="replace")
+                                            stdin=subprocess.DEVNULL, errors="replace", start_new_session=True)
                 except OSError as e:
                     log.write(f"could not start: {e}\n")
                     raise
                 with self.lock:
                     self.running[kb_row["id"]]["proc"] = proc
-                for line in proc.stdout:
-                    line = export.redact(line, hidden)
-                    out_lines.append(line)
-                    del out_lines[:-50]
-                    log.write(line)
-                    log.flush()
-                code = proc.wait()
+                timer = threading.Timer(self.cfg.job_timeout_s, self._time_out, args=(proc, timed_out))
+                timer.daemon = True
+                timer.start()
+                try:
+                    for line in proc.stdout:
+                        line = export.redact(line, hidden)
+                        out_lines.append(line)
+                        del out_lines[:-50]
+                        log.write(line)
+                        log.flush()
+                    code = proc.wait()
+                finally:
+                    timer.cancel()
+                if timed_out.is_set():
+                    log.write(f"stopped after jobs.timeout_s = {self.cfg.job_timeout_s:g} seconds\n")
         except OSError:
             code = -1
         summary = {}
@@ -284,7 +376,7 @@ class Worker:
         if not isinstance(summary, dict):
             summary = {}
         after = hosting.head(kb.root)
-        status = "interrupted" if self.stopping and code not in (0, None) else (
+        status = "timed-out" if timed_out.is_set() else "interrupted" if self.stopping and code not in (0, None) else (
             "success" if code == 0 and summary.get("status", "success") in ("success", "ok", "no-op", "nothing-to-do")
             else "failure")
         cost = summary.get("cost_usd")
@@ -301,6 +393,20 @@ class Worker:
             con.execute(D.jobs.update().where(D.jobs.c.id == job["id"]).values(**values))
             if values.get("export_status") == "failed":
                 D.audit_row(con, "system", "job.export.failed", kb_row["slug"], job=job["id"])
+            if status == "timed-out":
+                D.audit_row(con, "system", "job.timed-out", kb_row["slug"], job=job["id"], timeout_s=self.cfg.job_timeout_s)
+
+    @staticmethod
+    def _time_out(proc, flag: threading.Event) -> None:
+        """Kills the job and everything it started (its own process group)."""
+        flag.set()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (OSError, AttributeError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
 
     def log(self, job: dict) -> str:
         if not job.get("log_path"):

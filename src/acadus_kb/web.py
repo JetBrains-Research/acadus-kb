@@ -77,7 +77,10 @@ class Hub:
 
 # Read models ----------------------------------------------------------------
 
-def overview(kb, user=None) -> dict:
+def overview(kb, user=None, display: dict | None = None) -> dict:
+    """The Today page's numbers. `display` replaces the KB's identity fields
+    (root, provider, model, claude) for a server, which neither runs the
+    Claude CLI nor shows its own paths."""
     from . import index, personal, query
     from .proposals import open_proposals
     from .heal import card_estimate
@@ -102,11 +105,15 @@ def overview(kb, user=None) -> dict:
                      "calls": len(calls), "cost_usd": round(sum(c.get("total_cost_usd") or 0 for c in calls), 4),
                      "duration_s": _duration(r), "rejected_items": len(r.get("rejected_items") or []),
                      "notes": [f"{s.get('status')}: {s.get('reason')}"] if s.get("status") not in (None, "success") else []})
-    cli = ClaudeCLI(kb.config)
+    if display is None:
+        cli = ClaudeCLI(kb.config)
+        info = {"name": kb.config.get("kb.name") or kb.root.name, "root": os.environ.get("ACADUS_DISPLAY_ROOT") or str(kb.root),
+                "version": __version__, "provider": kb.config.get("provider.kind"), "model": kb.config.get("provider.model_card"),
+                "claude": (cli.version() or "missing").split(" ")[0], "card_usd": card_estimate(kb)}
+    else:
+        info = {"name": kb.config.get("kb.name") or kb.root.name, "version": __version__, "card_usd": card_estimate(kb), **display}
     return {
-        "kb": {"name": kb.config.get("kb.name") or kb.root.name, "root": os.environ.get("ACADUS_DISPLAY_ROOT") or str(kb.root),
-               "version": __version__, "provider": kb.config.get("provider.kind"), "model": kb.config.get("provider.model_card"),
-               "claude": (cli.version() or "missing").split(" ")[0], "card_usd": card_estimate(kb)},
+        "kb": info,
         "counts": {"papers": kinds.get("paper", 0), "unread": reading.get("unread", 0), "reading": reading.get("reading", 0),
                    "concepts": kinds.get("concept", 0) - stubs, "challenges": kinds.get("challenge", 0), "open": open_ch,
                    "contradictions": len(query.contradictions(kb)), "proposals": len(open_proposals(store)),
@@ -440,7 +447,200 @@ def asks(kb) -> list[dict]:
     return out
 
 
-# The app --------------------------------------------------------------------------------
+# The routes ------------------------------------------------------------------------------
+#
+# One table serves two front ends. `build_app` below is `acadus-kb serve web`
+# for one local KB, behind the access token and the loopback-Host guard. The
+# org server (server/kbweb.py) mounts the same table under /kb/<slug>/, opens
+# the KB per request with the acting person's overlay, gives every route a
+# minimum role, and runs jobs and Ask its own way. A route function is
+# `fn(env, request, body)`; `env` carries the KB, the person acting
+# (`env.who(request)`), and how runs start.
+
+class LocalEnv:
+    """`serve web`'s environment: one KB, jobs as plain `acadus-kb`
+    subprocesses, Ask as `ask.run` in a thread, history in .acadus-kb/asks/."""
+
+    def __init__(self, kb, hub: Hub, user=None):
+        self.kb = kb
+        self.hub = hub
+        self.user = user
+
+    def who(self, request):
+        return self.user(request) if callable(self.user) else self.user
+
+    def start_add(self, request, items, decisions):
+        return {"id": start_add(self.kb, self.hub, items, decisions, user=self.who(request))["id"]}
+
+    def start_heal(self, request, body):
+        return {"id": start_heal(self.kb, self.hub, body)["id"]}
+
+    def start_promote(self, request, kind, key):
+        argv = ["promote"] + (["--kind", kind, "--key", key] if key else [])
+        return {"id": start_job(self.kb, self.hub, argv, "acadus-kb " + " ".join(argv))["id"]}
+
+    def start_retry_failed(self, request):
+        return {"id": start_job(self.kb, self.hub, ["sync", "--retry-failed"], "acadus-kb sync --retry-failed")["id"]}
+
+    def start_ask(self, request, question, about):
+        return {"id": start_ask(self.kb, self.hub, question, about, user=self.who(request))["id"]}
+
+    def asks(self, request):
+        return asks(self.kb)
+
+
+class WebRoute:
+    """One route of the table. `kind`: `json` (fn(env, request, body)),
+    `upload` (fn(env, request, form)), `stream`, `page`, `static`, `health`."""
+
+    def __init__(self, path: str, kind: str = "json", fn=None, method: str = "GET"):
+        self.path, self.kind, self.fn, self.method = path, kind, fn, method
+
+
+def _q(r, k, d=None):
+    return r.query_params.get(k) or d
+
+
+def upload_inbox(env, request, form) -> dict:
+    kb = env.kb
+    up = form.get("file")
+    if up is None or not getattr(up, "filename", None):
+        raise KBError("no file")
+    name = re.sub(r"[^A-Za-z0-9._ -]+", "_", Path(up.filename).name).strip() or "upload.pdf"
+    if not name.lower().endswith((".pdf", ".bib")):
+        raise KBError("only .pdf and .bib files")
+    dest = kb.root / "inbox" / name
+    stem, n = dest.stem, 1
+    while dest.exists():
+        dest = dest.with_name(f"{stem}-{n}{dest.suffix}")
+        n += 1
+    data = up.file.read(UPLOAD_MAX + 1)
+    if len(data) > UPLOAD_MAX:
+        raise KBError("file too large")
+    dest.write_bytes(data)
+    return {"kind": dest.suffix[1:].lower(), "label": dest.name, "title": dest.stem.replace("_", " "), "size": len(data),
+            "path": f"inbox/{dest.name}"}
+
+
+def upload_heal_pdf(env, request, form) -> dict:
+    up = form.get("file")
+    if up is None or not str(getattr(up, "filename", "")).lower().endswith(".pdf"):
+        raise KBError("only a .pdf file")
+    data = up.file.read(UPLOAD_MAX + 1)
+    if len(data) > UPLOAD_MAX:
+        raise KBError("file too large")
+    name = f"{uuid.uuid4().hex[:10]}.pdf"
+    (_uploads(env.kb) / name).write_bytes(data)
+    return {"path": name, "size": len(data)}
+
+
+def promote_args(body: dict) -> tuple[str | None, str | None]:
+    if body.get("key"):
+        if body.get("kind") not in ("concept", "challenge"):
+            raise KBError("kind must be concept or challenge")
+        return body["kind"], str(body["key"])
+    return None, None
+
+
+def unstage(env, request, body) -> dict:
+    kb = env.kb
+    p = (kb.root / str(body.get("path") or "")).resolve()
+    if kb.root.resolve() / "inbox" in p.parents and p.is_file():
+        p.unlink()
+    return {"status": "success"}
+
+
+def plan(env, request, body) -> dict:
+    from .pipeline import sync
+    from .sources import candidates_from_arguments
+    kb = env.kb
+    ids = [i["label"] for i in body.get("items") or [] if not i.get("path") and i.get("label")]
+    cands = candidates_from_arguments(ids) if ids else []
+    res = sync(kb, plan=True, extra_candidates=cands, include_sources=True)
+    p = res.get("plan") or {}
+    return {"duplicates": plan_duplicates(kb, body.get("items") or []), "papers": p.get("intake", 0), "calls": {"card": p.get("cards_planned", 0), "light": 1 if p.get("intake") else 0,
+            "synth": p.get("synth_stale", 0), "delta": p.get("intake", 0)}, "model": kb.config.get("provider.model_card"),
+            "est_usd": round((p.get("estimated_cost_usd") or 0) * 1.25, 2), "est_s": 30 + 45 * max(1, p.get("intake", 0))}
+
+
+def decide(env, request, body) -> dict:
+    from .apply import approve, reject
+    pid, outcome = request.path_params["id"], request.path_params["outcome"]
+    return approve(env.kb, pid, body.get("note")) if outcome == "approve" else reject(env.kb, pid, body.get("note"))
+
+
+def _routes() -> list[WebRoute]:
+    from . import graph, query, search as search_mod
+    from .queue import reading_queue
+    from .reading import mark as mark_paper
+    R = WebRoute
+    return [
+        R("/", "page"),
+        R("/healthz", "health"),
+        R("/api/overview", fn=lambda e, r, b: overview(e.kb, user=e.who(r))),
+        R("/api/nodes", fn=lambda e, r, b: nodes(e.kb)),
+        R("/api/papers", fn=lambda e, r, b: papers(e.kb, _q(r, "status"), _q(r, "sort", "added"), _q(r, "text"), user=e.who(r))),
+        R("/api/source/{id:path}", fn=lambda e, r, b: source_info(e.kb, r.path_params["id"])),
+        R("/api/search", fn=lambda e, r, b: search_mod.search(e.kb, _q(r, "q", ""), kind=_q(r, "kind"), limit=int(_q(r, "limit", 20)))),
+        R("/api/get/{id:path}", fn=lambda e, r, b: {k: v for k, v in query.get(e.kb, r.path_params["id"], user=e.who(r)).items()
+                                                     if k != "markdown"}),
+        R("/api/neighbors/{id:path}", fn=lambda e, r, b: graph.neighbors(e.kb, r.path_params["id"], relation=_q(r, "relation"),
+                                                                           direction=_q(r, "direction", "both"), depth=int(_q(r, "depth", 1)))),
+        R("/api/concepts", fn=lambda e, r, b: concepts(e.kb)),
+        R("/api/challenges", fn=lambda e, r, b: query.challenges(e.kb, status=_q(r, "status"), about=_q(r, "about"))),
+        R("/api/contradictions", fn=lambda e, r, b: query.contradictions(e.kb, about=_q(r, "about"))),
+        R("/api/timeline/{target:path}", fn=lambda e, r, b: query.timeline(e.kb, r.path_params["target"])),
+        R("/api/queue", fn=lambda e, r, b: reading_queue(e.kb, n=int(_q(r, "n", 20)), user=e.who(r))),
+        R("/api/proposals", fn=lambda e, r, b: proposals(e.kb)),
+        R("/api/proposals/{id}/{outcome:str}", fn=decide, method="POST"),
+        R("/api/mark", fn=lambda e, r, b: mark_paper(e.kb, b["paper_id"], b["status"], user=e.who(r)), method="POST"),
+        R("/api/inbox", "upload", upload_inbox, method="POST"),
+        R("/api/unstage", fn=unstage, method="POST"),
+        R("/api/plan", fn=plan, method="POST"),
+        R("/api/jobs", fn=lambda e, r, b: e.start_add(r, b.get("items") or [], b.get("decisions")), method="POST"),
+        R("/api/heal", fn=lambda e, r, b: e.start_heal(r, b), method="POST"),
+        R("/api/heal-upload", "upload", upload_heal_pdf, method="POST"),
+        R("/api/retry-failed", fn=lambda e, r, b: e.start_retry_failed(r), method="POST"),
+        R("/api/promote", fn=lambda e, r, b: e.start_promote(r, *promote_args(b)), method="POST"),
+        R("/api/ask", fn=lambda e, r, b: e.start_ask(r, b.get("question") or "", b.get("about")), method="POST"),
+        R("/api/asks", fn=lambda e, r, b: e.asks(r)),
+        R("/api/stream/{id}", "stream"),
+        R("/{name}", "static"),
+    ]
+
+
+ROUTES = _routes()
+
+
+def read_asset(name: str):
+    """A static asset of the web UI by file name, or None. Names are checked
+    against a pattern, so nothing a request sends becomes a path."""
+    if not re.fullmatch(r"[a-z0-9_.-]+\.(js|css|woff2|svg|png)", name):
+        return None
+    f = _web_dir().joinpath(name)
+    return f if f.is_file() else None
+
+
+def sse_events(request, item: dict):
+    """The SSE generator for a Hub item: every event from the start, then
+    `end` once the item is done."""
+    async def gen():
+        import anyio
+        i = 0
+        while True:
+            while i < len(item["events"]):
+                yield {"data": json.dumps(item["events"][i], ensure_ascii=False, default=str)}
+                i += 1
+            if item["done"] and i >= len(item["events"]):
+                yield {"event": "end", "data": "{}"}
+                return
+            if await request.is_disconnected():
+                return
+            await anyio.sleep(0.25)
+    return gen()
+
+
+# The local app -----------------------------------------------------------------------------
 
 def build_app(kb, token: str, user=None):
     """`user` is the person whose reading state and notes a shared KB shows
@@ -452,16 +652,9 @@ def build_app(kb, token: str, user=None):
     from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
     from starlette.routing import Route
 
-    from . import graph, query, search as search_mod
-    from .apply import approve, reject
-    from .queue import reading_queue
-    from .reading import mark as mark_paper
-
     hub = Hub()
     web = _web_dir()
-
-    def who(request):
-        return user(request) if callable(user) else user
+    env = LocalEnv(kb, hub, user)
 
     def authed(request: Request) -> bool:
         host = (request.headers.get("host") or "").rsplit(":", 1)[0]
@@ -481,13 +674,23 @@ def build_app(kb, token: str, user=None):
                 body = await request.json() if request.method == "POST" and \
                     request.headers.get("content-type", "").startswith("application/json") else {}
                 import anyio
-                res = await anyio.to_thread.run_sync(lambda: fn(request, body))
+                res = await anyio.to_thread.run_sync(lambda: fn(env, request, body))
                 return res if isinstance(res, Response) else JSONResponse(res)
             except KBError as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
         return handler
 
-    q = lambda r, k, d=None: r.query_params.get(k) or d  # noqa: E731
+    def upload(fn):
+        async def handler(request: Request):
+            if not authed(request):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            form = await request.form(max_part_size=UPLOAD_MAX)
+            try:
+                import anyio
+                return JSONResponse(await anyio.to_thread.run_sync(lambda: fn(env, request, form)))
+            except KBError as e:
+                return JSONResponse({"error": str(e)}, status_code=400)
+        return handler
 
     async def index_page(request: Request):
         host = (request.headers.get("host") or "").rsplit(":", 1)[0]
@@ -506,82 +709,11 @@ def build_app(kb, token: str, user=None):
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     async def static(request: Request):
-        name = request.path_params["name"]
-        if not re.fullmatch(r"[a-z0-9_.-]+\.(js|css|woff2|svg|png)", name):
-            return PlainTextResponse("not found", status_code=404)
-        f = web.joinpath(name)
-        if not f.is_file():
+        f = read_asset(request.path_params["name"])
+        if f is None:
             return PlainTextResponse("not found", status_code=404)
         with resources.as_file(f) as path:
             return FileResponse(path, headers={"Cache-Control": "no-cache"})
-
-    def upload_sync(request, form):
-        up = form.get("file")
-        if up is None or not getattr(up, "filename", None):
-            raise KBError("no file")
-        name = re.sub(r"[^A-Za-z0-9._ -]+", "_", Path(up.filename).name).strip() or "upload.pdf"
-        if not name.lower().endswith((".pdf", ".bib")):
-            raise KBError("only .pdf and .bib files")
-        dest = kb.root / "inbox" / name
-        stem, n = dest.stem, 1
-        while dest.exists():
-            dest = dest.with_name(f"{stem}-{n}{dest.suffix}")
-            n += 1
-        data = up.file.read(UPLOAD_MAX + 1)
-        if len(data) > UPLOAD_MAX:
-            raise KBError("file too large")
-        dest.write_bytes(data)
-        return {"kind": dest.suffix[1:].lower(), "label": dest.name, "title": dest.stem.replace("_", " "), "size": len(data),
-                "path": f"inbox/{dest.name}"}
-
-    async def upload(request: Request):
-        if not authed(request):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
-        form = await request.form(max_part_size=UPLOAD_MAX)
-        try:
-            import anyio
-            return JSONResponse(await anyio.to_thread.run_sync(lambda: upload_sync(request, form)))
-        except KBError as e:
-            return JSONResponse({"error": str(e)}, status_code=400)
-
-    async def heal_upload(request: Request):
-        if not authed(request):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
-        form = await request.form(max_part_size=UPLOAD_MAX)
-        up = form.get("file")
-        if up is None or not str(getattr(up, "filename", "")).lower().endswith(".pdf"):
-            return JSONResponse({"error": "only a .pdf file"}, status_code=400)
-        data = await up.read()
-        if len(data) > UPLOAD_MAX:
-            return JSONResponse({"error": "file too large"}, status_code=400)
-        name = f"{uuid.uuid4().hex[:10]}.pdf"
-        (_uploads(kb) / name).write_bytes(data)
-        return JSONResponse({"path": name, "size": len(data)})
-
-    def promote(request, body):
-        argv = ["promote"]
-        if body.get("key"):
-            if body.get("kind") not in ("concept", "challenge"):
-                raise KBError("kind must be concept or challenge")
-            argv += ["--kind", body["kind"], "--key", str(body["key"])]
-        return {"id": start_job(kb, hub, argv, "acadus-kb " + " ".join(argv))["id"]}
-
-    def unstage(request, body):
-        p = (kb.root / str(body.get("path") or "")).resolve()
-        if kb.root.resolve() / "inbox" in p.parents and p.is_file():
-            p.unlink()
-        return {"status": "success"}
-
-    def plan(request, body):
-        from .pipeline import sync
-        from .sources import candidates_from_arguments
-        ids = [i["label"] for i in body.get("items") or [] if not i.get("path") and i.get("label")]
-        cands = candidates_from_arguments(ids) if ids else []
-        res = sync(kb, plan=True, extra_candidates=cands, include_sources=True)
-        p = res.get("plan") or {}
-        return {"duplicates": plan_duplicates(kb, body.get("items") or []), "papers": p.get("intake", 0), "calls": {"card": p.get("cards_planned", 0), "light": 1 if p.get("intake") else 0,
-                "synth": p.get("synth_stale", 0), "delta": p.get("intake", 0)}, "model": kb.config.get("provider.model_card"),
-                "est_usd": round((p.get("estimated_cost_usd") or 0) * 1.25, 2), "est_s": 30 + 45 * max(1, p.get("intake", 0))}
 
     async def events(request: Request):
         if not authed(request):
@@ -589,64 +721,16 @@ def build_app(kb, token: str, user=None):
         item = hub.items.get(request.path_params["id"])
         if item is None:
             return JSONResponse({"error": "no such stream"}, status_code=404)
-
-        async def gen():
-            import anyio
-            i = 0
-            while True:
-                while i < len(item["events"]):
-                    yield {"data": json.dumps(item["events"][i], ensure_ascii=False, default=str)}
-                    i += 1
-                if item["done"] and i >= len(item["events"]):
-                    yield {"event": "end", "data": "{}"}
-                    return
-                if await request.is_disconnected():
-                    return
-                await anyio.sleep(0.25)
-        return EventSourceResponse(gen())
-
-    def decide(request, body):
-        pid, outcome = request.path_params["id"], request.path_params["outcome"]
-        res = approve(kb, pid, body.get("note")) if outcome == "approve" else reject(kb, pid, body.get("note"))
-        return res
+        return EventSourceResponse(sse_events(request, item))
 
     async def healthz(request: Request):
         return PlainTextResponse("ok")
 
-    routes = [
-        Route("/", index_page),
-        Route("/healthz", healthz),
-        Route("/api/overview", api(lambda r, b: overview(kb, user=who(r)))),
-        Route("/api/nodes", api(lambda r, b: nodes(kb))),
-        Route("/api/papers", api(lambda r, b: papers(kb, q(r, "status"), q(r, "sort", "added"), q(r, "text"), user=who(r)))),
-        Route("/api/source/{id:path}", api(lambda r, b: source_info(kb, r.path_params["id"]))),
-        Route("/api/search", api(lambda r, b: search_mod.search(kb, q(r, "q", ""), kind=q(r, "kind"), limit=int(q(r, "limit", 20))))),
-        Route("/api/get/{id:path}", api(lambda r, b: {k: v for k, v in query.get(kb, r.path_params["id"], user=who(r)).items() if k != "markdown"})),
-        Route("/api/neighbors/{id:path}", api(lambda r, b: graph.neighbors(kb, r.path_params["id"], relation=q(r, "relation"),
-                                                                             direction=q(r, "direction", "both"), depth=int(q(r, "depth", 1))))),
-        Route("/api/concepts", api(lambda r, b: concepts(kb))),
-        Route("/api/challenges", api(lambda r, b: query.challenges(kb, status=q(r, "status"), about=q(r, "about")))),
-        Route("/api/contradictions", api(lambda r, b: query.contradictions(kb, about=q(r, "about")))),
-        Route("/api/timeline/{slug:path}", api(lambda r, b: query.timeline(kb, r.path_params["slug"]))),
-        Route("/api/queue", api(lambda r, b: reading_queue(kb, n=int(q(r, "n", 20)), user=who(r)))),
-        Route("/api/proposals", api(lambda r, b: proposals(kb))),
-        Route("/api/proposals/{id}/{outcome:str}", api(decide), methods=["POST"]),
-        Route("/api/mark", api(lambda r, b: mark_paper(kb, b["paper_id"], b["status"], user=who(r))), methods=["POST"]),
-        Route("/api/inbox", upload, methods=["POST"]),
-        Route("/api/unstage", api(unstage), methods=["POST"]),
-        Route("/api/plan", api(plan), methods=["POST"]),
-        Route("/api/jobs", api(lambda r, b: {"id": start_add(kb, hub, b.get("items") or [], b.get("decisions"), user=who(r))["id"]}),
-              methods=["POST"]),
-        Route("/api/heal", api(lambda r, b: {"id": start_heal(kb, hub, b)["id"]}), methods=["POST"]),
-        Route("/api/heal-upload", heal_upload, methods=["POST"]),
-        Route("/api/retry-failed", api(lambda r, b: {"id": start_job(kb, hub, ["sync", "--retry-failed"],
-                                                                     "acadus-kb sync --retry-failed")["id"]}), methods=["POST"]),
-        Route("/api/promote", api(promote), methods=["POST"]),
-        Route("/api/ask", api(lambda r, b: {"id": start_ask(kb, hub, b.get("question") or "", b.get("about"), user=who(r))["id"]}), methods=["POST"]),
-        Route("/api/asks", api(lambda r, b: asks(kb))),
-        Route("/api/stream/{id}", events),
-        Route("/{name}", static),
-    ]
+    special = {"page": index_page, "static": static, "stream": events, "health": healthz}
+    routes = []
+    for r in ROUTES:
+        endpoint = api(r.fn) if r.kind == "json" else upload(r.fn) if r.kind == "upload" else special[r.kind]
+        routes.append(Route(r.path, endpoint, methods=[r.method]) if r.method != "GET" else Route(r.path, endpoint))
     return Starlette(routes=routes)
 
 
