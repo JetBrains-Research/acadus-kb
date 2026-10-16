@@ -77,6 +77,15 @@ model_card = "claude-sonnet-5-5"
 model_light = "claude-sonnet-5-5"
 model_synth = "claude-sonnet-5-5"
 model_ask = "claude-opus-5-5"
+# extra_headers = {{ "x-team" = "research" }}   # sent with every model request; a KB cannot add headers of its own.
+#                                             # The values sit in this file, so keep secrets in base_url_env.
+
+# Ceilings for Ask on hosted KBs: a KB's own web.ask_* value counts only up to these.
+# Leave a key out for no ceiling.
+[limits]
+# ask_max_turns = 16
+# ask_budget_usd = 1.0
+# ask_timeout_s = 600
 
 [export]
 branch = "main"
@@ -117,6 +126,7 @@ class ProviderConfig:
     model_light: str = "claude-sonnet-5-5"
     model_synth: str = "claude-sonnet-5-5"
     model_ask: str = "claude-opus-5-5"
+    extra_headers: dict = field(default_factory=dict)
 
     def key_env(self) -> str:
         return self.api_key_env or ("OPENAI_API_KEY" if self.kind == "openai-compatible" else "ANTHROPIC_API_KEY")
@@ -126,6 +136,8 @@ class ProviderConfig:
         out = {"provider.kind": self.kind, "provider.base_url": self.base_url, "provider.base_url_env": self.base_url_env,
                "provider.api_key_env": key_env or self.key_env()}
         out.update({f"provider.{m}": getattr(self, m) for m in PROVIDER_MODELS})
+        # Forced even when empty, so a KB's own headers never reach the server's endpoint.
+        out["provider.extra_headers"] = dict(self.extra_headers)
         return out
 
 
@@ -162,6 +174,9 @@ class ServerConfig:
     cache_max_record_kb: int = 256
     cache_retention_days: float = 0
     provider: ProviderConfig = field(default_factory=ProviderConfig)
+    limit_ask_max_turns: int | None = None
+    limit_ask_budget_usd: float | None = None
+    limit_ask_timeout_s: float | None = None
     export_branch: str = "main"
     export_token_env: str = "ACADUS_EXPORT_TOKEN"
     export_token_user: str = "x-access-token"
@@ -209,6 +224,19 @@ class ServerConfig:
                 raise KBError(f"server.job_database_url_env names {self.job_database_url_env}, which is not set")
             return url
         return self.job_database_url or self.db_url()
+
+    def capped_ask_limits(self, kb) -> dict:
+        """The KB's `web.ask_*` values, each lowered to the server's ceiling
+        when there is one (the effective value is the smaller of the two)."""
+        out = {}
+        for key, ceiling, cast in (("web.ask_max_turns", self.limit_ask_max_turns, int),
+                                   ("web.ask_budget_usd", self.limit_ask_budget_usd, float),
+                                   ("web.ask_timeout_s", self.limit_ask_timeout_s, float)):
+            if ceiling is None:
+                continue
+            own = kb.config.get(key)
+            out[key] = cast(min(cast(own), ceiling)) if own not in (None, "") else cast(ceiling)
+        return out
 
     def secret(self, env: str) -> str | None:
         return os.environ.get(env) or None if env else None
@@ -274,7 +302,12 @@ def load(path: Path | str) -> ServerConfig:
 
 def from_dict(data: dict, base: Path | None = None, path: Path | None = None) -> ServerConfig:
     base = base or Path.cwd()
-    srv, auth, jobs, export, prov, cache = (data.get(k) or {} for k in ("server", "auth", "jobs", "export", "provider", "cache"))
+    srv, auth, jobs, export, prov, cache, limits = (data.get(k) or {} for k in (
+        "server", "auth", "jobs", "export", "provider", "cache", "limits"))
+    headers = prov.get("extra_headers") or {}
+    if not isinstance(headers, dict) or not all(isinstance(k, str) and isinstance(v, (str, int, float))
+                                                for k, v in headers.items()):
+        raise KBError("provider.extra_headers in server.toml must be a table of header names to values")
     oidc = auth.get("oidc") or {}
     data_dir = Path(srv.get("data_dir") or "data").expanduser()
     cfg = ServerConfig(
@@ -321,8 +354,12 @@ def from_dict(data: dict, base: Path | None = None, path: Path | None = None) ->
             base_url=str(prov.get("base_url") or ""),
             base_url_env=str(prov.get("base_url_env") or ""),
             api_key_env=str(prov.get("api_key_env") or ""),
+            extra_headers={str(k): str(v) for k, v in headers.items()},
             **{m: str(prov.get(m) or getattr(ProviderConfig, m)) for m in PROVIDER_MODELS},
         ),
+        limit_ask_max_turns=int(limits["ask_max_turns"]) if limits.get("ask_max_turns") is not None else None,
+        limit_ask_budget_usd=float(limits["ask_budget_usd"]) if limits.get("ask_budget_usd") is not None else None,
+        limit_ask_timeout_s=float(limits["ask_timeout_s"]) if limits.get("ask_timeout_s") is not None else None,
         export_branch=str(export.get("branch") or "main"),
         export_token_env=str(export.get("token_env", "ACADUS_EXPORT_TOKEN")),
         export_token_user=str(export.get("token_user") or "x-access-token"),
@@ -371,6 +408,10 @@ def validate(cfg: ServerConfig) -> None:
                       "(the server runs no Claude CLI)")
     if p.kind == "openai-compatible" and not (p.base_url or p.base_url_env):
         raise KBError("provider.kind = \"openai-compatible\" in server.toml needs provider.base_url or provider.base_url_env")
+    for key, value in (("ask_max_turns", cfg.limit_ask_max_turns), ("ask_budget_usd", cfg.limit_ask_budget_usd),
+                       ("ask_timeout_s", cfg.limit_ask_timeout_s)):
+        if value is not None and value <= 0:
+            raise KBError(f"limits.{key} in server.toml must be positive")
     for name in (p.api_key_env, p.base_url_env, *cfg.job_pass_env):
         if name and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise KBError(f"{name!r} is not an environment variable name")

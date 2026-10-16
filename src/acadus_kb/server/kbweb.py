@@ -98,11 +98,14 @@ def server_display(cfg, slug: str) -> dict:
 
 
 def force_provider(cfg, kb) -> None:
-    """The server's `[provider]` in place of the KB's own, with the key read
-    in this process from `jobs.model_key_env`."""
+    """The server's `[provider]` in place of the KB's own (headers included),
+    with the key read in this process from `jobs.model_key_env`, and the
+    KB's Ask limits held to the server's `[limits]` ceilings."""
     for key, value in cfg.provider.overrides(key_env=cfg.model_key_env).items():
         kb.config.set(key, value)
     kb.config.set("web.ask_engine", "harness")
+    for key, value in cfg.capped_ask_limits(kb).items():
+        kb.config.set(key, value)
 
 
 class HostedEnv:

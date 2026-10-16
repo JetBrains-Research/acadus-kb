@@ -145,6 +145,12 @@ model_card = "claude-sonnet-5-5"
 model_light = "claude-sonnet-5-5"
 model_synth = "claude-sonnet-5-5"
 model_ask = "claude-opus-5-5"
+# extra_headers = { "x-team" = "research" }
+
+# [limits]                       # ceilings for Ask on hosted KBs; leave a key out for no ceiling
+# ask_max_turns = 16
+# ask_budget_usd = 1.0
+# ask_timeout_s = 600
 
 [export]
 branch = "main"
@@ -196,6 +202,8 @@ allowed_remote_prefixes = ["https://github.com/JetBrains-Research/"]
 | `provider.base_url`, `provider.base_url_env` | empty | The endpoint, or a variable that holds it (when the URL carries a secret). `openai-compatible` needs one of them |
 | `provider.api_key_env` | `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` for `openai-compatible` | The name a job reads the key under |
 | `provider.model_card`, `model_light`, `model_synth`, `model_ask` | `claude-sonnet-5-5` (three), `claude-opus-5-5` | The models jobs and Ask use |
+| `provider.extra_headers` | `{}` | Headers sent with every model request. The table replaces the KB's own `provider.extra_headers`, empty or not, so a KB cannot add a header to the server's endpoint. The values sit in this file and are removed from job output; put a secret in `provider.base_url_env` instead |
+| `limits.ask_max_turns`, `limits.ask_budget_usd`, `limits.ask_timeout_s` | unset | Ceilings for Ask on hosted KBs. The effective value is the smaller of the ceiling and the KB's `web.ask_max_turns`, `web.ask_budget_usd`, or `web.ask_timeout_s` (the KB's default when it sets none). Unset means no ceiling. Each must be positive |
 | `export.branch` | `main` | The branch pushed to when a KB names none |
 | `export.token_env` | `ACADUS_EXPORT_TOKEN` | HTTPS remotes: a token sent as basic auth with `export.token_user` |
 | `export.token_user` | `x-access-token` | The user name that goes with the token (GitHub's convention) |
@@ -732,9 +740,11 @@ after `jobs.timeout_s` is killed with every process it started.
 
 Server-run jobs and Ask bill the server's model key and use the `[provider]`
 table of server.toml: its `kind`, `base_url`, `base_url_env`, `api_key_env`,
-and models replace the KB's own, so a KB's `acadus-kb.toml` cannot send the
-key to another endpoint or read it under another name. Everything else in
-the KB's config (efforts, budgets, pricing) still applies.
+models, and `extra_headers` replace the KB's own, so a KB's `acadus-kb.toml`
+cannot send the key to another endpoint, read it under another name, or add
+headers to the server's endpoint. Everything else in the KB's config (efforts,
+budgets, pricing) still applies, except that `[limits]` caps the KB's Ask
+limits.
 
 A job's environment is built from an allowlist: `PATH`, `HOME`, `LANG`,
 `TZ`, the variables in `jobs.pass_env`, `$ACADUS_MODEL_KEY` under the name
@@ -885,7 +895,7 @@ audit row listing the folders it removed.
 | Request bodies | 1 MB (uploads to the inbox and for healing: 80 MB; a contribution's payload 1 MB, its PDF 80 MB) |
 | Sign-in requests | `auth.login_rate_per_minute` per client address |
 | Live tokens per person | `auth.pat_max_per_user` |
-| Questions answered at once | `jobs.max_concurrent_asks`; each one is capped by the KB's `web.ask_max_turns`, `web.ask_budget_usd`, and `web.ask_timeout_s` |
+| Questions answered at once | `jobs.max_concurrent_asks`; each one is capped by the KB's `web.ask_max_turns`, `web.ask_budget_usd`, and `web.ask_timeout_s`, each held to the server's `limits.ask_*` ceiling when one is set |
 | Job run time | `jobs.timeout_s` |
 | Email addresses | 320 characters |
 

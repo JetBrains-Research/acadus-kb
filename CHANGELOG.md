@@ -510,6 +510,10 @@ M11a fixes and polish (multi-tenancy work).
   the cost to the run total, and counts against `--budget-usd`, for `anthropic-sdk`,
   `openai-compatible`, and, where it reports cost, `claude-cli`. A `claude-cli` call that succeeds
   on a retry includes the cost of the attempts before it. Failed batch entries carry their usage too.
+- Server-forced settings: `server.toml`'s `[provider]` now also forces `extra_headers` (a hosted KB
+  cannot add headers to the server's endpoint), and a new `[limits]` table with `ask_max_turns`,
+  `ask_budget_usd`, and `ask_timeout_s` caps what a hosted KB's `web.ask_*` keys allow (the
+  effective value is the smaller of the two).
 
 ## 1.1.0 (2026-10-04)
 
