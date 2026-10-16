@@ -164,6 +164,7 @@ def prose_files() -> list[Path]:
     files += sorted((PACKAGE / "assets" / "prompts").glob("*.md"))
     files += sorted((PACKAGE / "assets" / "web").glob("*.js")) + sorted((PACKAGE / "assets" / "server").glob("*.js"))
     files += [PACKAGE / "assets" / "web" / "index.html"]
+    files += sorted((ROOT / "skills").rglob("*.md"))
     return files
 
 
@@ -201,3 +202,17 @@ def test_no_banned_constructions(path):
     text = re.sub(r"```.*?```", "", read(path), flags=re.S)
     hits = [m.group(0).strip() for pattern in BANNED for m in re.finditer(pattern, text, flags=re.M)]
     assert not hits, f"{path.name}: {hits[:5]}"
+
+
+# The release ---------------------------------------------------------------------------
+
+def test_every_place_that_records_the_version_agrees():
+    import json
+
+    from acadus_kb import __version__
+    project = tomllib.loads(read(ROOT / "pyproject.toml"))["project"]["version"]
+    plugin = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))["version"]
+    lock = tomllib.loads(read(ROOT / "uv.lock"))
+    locked = next(p["version"] for p in lock["package"] if p["name"] == "acadus-kb")
+    assert __version__ == project == plugin == locked
+    assert f"## {project} (" in read(ROOT / "CHANGELOG.md"), "CHANGELOG has no section for this version"
