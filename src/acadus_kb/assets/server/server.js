@@ -36,7 +36,7 @@
 
   // Rail ------------------------------------------------------------------
   const NAV = [["", "Knowledge bases"], ["tokens", "My tokens"]];
-  const ADMIN_NAV = [["admin/users", "Users"], ["admin/groups", "Groups"], ["admin/kbs", "Knowledge bases"], ["admin/grants", "Grants"],
+  const ADMIN_NAV = [["admin/users", "Users"], ["admin/groups", "Groups"], ["admin/kbs", "Hosted KBs"], ["admin/grants", "Grants"],
     ["admin/audit", "Audit log"]];
   function renderRail(cur) {
     const nav = [...NAV, ...(me.admin ? ADMIN_NAV : [])];

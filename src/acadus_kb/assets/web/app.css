@@ -565,6 +565,7 @@ body:is([data-role="reader"], [data-role="contributor"]) :is(.heal, [data-action
   [data-action="retry-failed"], .prop .decide textarea, .prop .decide .row-meta) { display: none !important; }
 /* Team notes and my notes on a paper. */
 .notes-block .notes-edit { margin-top: 12px; }
+.notes-block .notes-edit[hidden] { display: none; }
 .notes-block .notes-edit textarea { min-height: 120px; font: 400 1rem/1.5 var(--f-text); }
 .notes-block[data-notes="mine"] .notes { border-left-color: var(--signal); }
 .notes-block .link-arrow { margin-left: 10px; }

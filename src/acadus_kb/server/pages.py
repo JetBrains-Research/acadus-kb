@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-ADMIN_NAV = (("admin/users", "Users"), ("admin/groups", "Groups"), ("admin/kbs", "Knowledge bases"),
+ADMIN_NAV = (("admin/users", "Users"), ("admin/groups", "Groups"), ("admin/kbs", "Hosted KBs"),
              ("admin/grants", "Grants"), ("admin/audit", "Audit log"))
 
 
