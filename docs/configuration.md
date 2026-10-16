@@ -151,6 +151,20 @@ worked examples.
 | `card.max_rejected_fraction` | `0.40` | Above this share of rejected quotes, the card is retried once |
 | `card.expected_output_tokens` | `3000` | Output size assumed by cost estimates |
 
+## The paper cache
+
+Off by default. See [paper-cache.md](paper-cache.md) for what a record stores,
+exact and near hits, and the policies.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `cache.backend` | `none` | `none` or `folder`. With `none` the card stage behaves as it did before the cache existed |
+| `cache.path` | `""` | The folder backend's directory, shared by every knowledge base that names it. `~` is expanded; a relative path is relative to the knowledge base |
+| `cache.url` | `""` | Reserved for the server backend |
+| `cache.publish` | `true` | Publish the cards this knowledge base pays for (only when a backend is set) |
+| `cache.near_hit` | `ask` | `ask`: a near hit becomes a `reuse-card` proposal and the paper waits. `verify`: a near hit that shares a work id with the paper and keeps at least `card.evidence_ratio` of its quotes is reused automatically, any other becomes a proposal. `off`: no near hits. The policy also governs a paper's own card when its text changes |
+| `cache.near_hit_jaccard` | `0.80` | Estimated text similarity at or above which a cached record is a near hit without a matching id or title |
+
 ## Vocabulary
 
 | Key | Default | Meaning |
