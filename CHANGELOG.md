@@ -24,6 +24,13 @@ knowledge base between people.
   convert a knowledge base in place and in git. A record that goes shared
   and comes back has exactly its original bytes, `human_reviewed` records
   included. Both directions refuse on a dirty git working tree.
+- In a shared knowledge base `overlay/` stays out of git: a sync commit
+  leaves it out, `kind set shared` and `init --kind shared` add it to
+  `.gitignore` (and the conversion untracks it), and `validate` fails when
+  git tracks a file under it. `kind set personal` removes the ignore line
+  unless other users' rows remain.
+- `acadus-kb focus show|set|clear [--user EMAIL]` manages focus concepts in
+  either kind of knowledge base.
 - `personal.strip_personal` returns a record's text without its personal
   state, for contributions to another knowledge base.
 - Shared records keep the date they entered the knowledge base in a new

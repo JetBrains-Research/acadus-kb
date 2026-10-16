@@ -10,7 +10,7 @@ starter file with the common ones.
 |---|---|---|
 | `kb.name` | folder name | Title for the web UI, briefs, and the Quartz home page |
 | `kb.shard_papers_by_year` | `false` | Store papers as `papers/<year>/<id>.md` |
-| `kb.kind` | `personal` | `personal` keeps reading status, notes, and focus concepts in the records and this file. `shared` keeps them per person in an overlay, so records carry no `reading` block and `## Notes` is the team's. Change it with `acadus-kb kind set`, which moves the data; editing the key by hand does not. See [architecture.md](architecture.md#personal-state-and-knowledge-base-kinds) |
+| `kb.kind` | `personal` | `personal` keeps reading status, notes, and focus concepts in the records and this file. `shared` keeps them per person in an overlay, so records carry no `reading` block and `## Notes` is the team's. A personal knowledge base keeps that state in its records and config (and commits it); a shared one keeps it in the git-ignored `overlay/` folder, or in a server's database. Change the kind with `acadus-kb kind set`, which moves the data; editing the key by hand does not. See [architecture.md](architecture.md#personal-state-and-knowledge-base-kinds) |
 
 ## Model provider
 
@@ -75,7 +75,7 @@ starter file with the common ones.
 | `queue.w_focus_overlap` | `1.5` | Weight per concept inside `focus.concepts` or below them |
 | `queue.w_recency`, `queue.recency_years` | `1.0`, `5` | Linear recency over this horizon |
 | `queue.include_external` | `true` | List cited papers the knowledge base lacks |
-| `focus.concepts` | `[]` | Concept slugs the queue favours. In a shared knowledge base this key is empty and each person's focus concepts live in their overlay |
+| `focus.concepts` | `[]` | Concept slugs the queue favours. In a shared knowledge base this key is empty and each person's focus concepts live in their overlay; manage either with `acadus-kb focus` |
 
 ## Sources and acquisition
 

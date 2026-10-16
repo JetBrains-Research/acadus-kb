@@ -369,13 +369,93 @@ def test_a_converted_record_re_renders_to_the_same_bytes(shared):
     assert store.changed() == []
 
 
-def test_marking_in_a_shared_kb_commits_only_the_overlay(shared, capsys):
+def test_a_shared_kb_never_commits_its_overlay(shared, capsys):
+    assert git(shared.root, "ls-files", "overlay") == ""
+    assert "overlay/" in (shared.root / ".gitignore").read_text().splitlines()
     mark_as(shared, BOB, IDS["target"], "read")
-    assert git(shared.root, "status", "--porcelain").split() == ["M", "overlay/personal.sqlite"]
-    from acadus_kb.team import finish_run
-    assert finish_run(shared, {})["status"] == "committed"
+    assert (shared.root / "overlay" / "personal.sqlite").exists()
     assert git(shared.root, "status", "--porcelain") == ""
+    from acadus_kb.team import finish_run, owned_paths
+    assert "overlay" not in owned_paths(shared)
+    assert finish_run(shared, {})["status"] == "nothing-to-commit"
+    # Even a sync that changes records and auto-commits leaves it out.
+    p = shared.root / "papers" / f"{IDS['target']}.md"
+    p.write_text(p.read_text() + "team note\n")
+    assert finish_run(shared, {})["status"] == "committed"
+    assert git(shared.root, "ls-files", "overlay") == ""
     assert cli(capsys, "validate")["status"] == "success"
+
+
+def test_a_personal_kb_still_commits_its_overlay(gkb):
+    personal.SqliteOverlayBackend(personal.overlay_path(gkb)).set_notes(ALICE, IDS["r1"], "n")
+    from acadus_kb.team import finish_run, owned_paths
+    assert "overlay" in owned_paths(gkb)
+    assert finish_run(gkb, {})["status"] == "committed"
+    assert git(gkb.root, "ls-files", "overlay").strip() == "overlay/personal.sqlite"
+
+
+def test_conversion_untracks_an_overlay_that_was_tracked(gkb, capsys):
+    personal.SqliteOverlayBackend(personal.overlay_path(gkb)).set_notes(BOB, IDS["r1"], "bob")
+    git(gkb.root, "add", "-A")
+    git(gkb.root, "commit", "-qm", "overlay tracked")
+    assert git(gkb.root, "ls-files", "overlay").strip()
+    assert cli(capsys, "kind", "set", "shared", "--owner", ALICE)["status"] == "success"
+    assert git(gkb.root, "ls-files", "overlay") == "" and git(gkb.root, "status", "--porcelain") == ""
+    assert personal.for_kb(KB(gkb.root), BOB).get_notes(IDS["r1"]) == "bob"
+    # Bob's row remains, so going personal keeps the ignore line.
+    res = cli(capsys, "kind", "set", "personal", "--from-user", ALICE)
+    assert res["left_in_overlay"] == [BOB]
+    assert "overlay/" in (gkb.root / ".gitignore").read_text().splitlines()
+    assert git(gkb.root, "ls-files", "overlay") == ""
+
+
+def test_validate_reports_a_tracked_overlay_in_a_shared_kb(shared, capsys):
+    mark_as(shared, BOB, IDS["target"], "read")
+    git(shared.root, "add", "-f", "overlay/personal.sqlite")
+    res = cli(capsys, "validate")
+    assert res["status"] == "failure"
+    assert any(e.startswith("overlay/personal.sqlite: tracked by git") for e in res["errors"])
+    git(shared.root, "rm", "--cached", "-q", "overlay/personal.sqlite")
+    assert cli(capsys, "validate")["status"] == "success"
+
+
+def test_init_of_a_shared_kb_ignores_the_overlay(tmp_path):
+    from acadus_kb.init import init
+    root = tmp_path / "team"
+    init(root, kind="shared")
+    kb = KB(root)
+    assert kb.kind == "shared" and "overlay/" in (root / ".gitignore").read_text().splitlines()
+    mark_as_new = personal.for_kb(kb, ALICE)
+    assert mark_as_new.focus_concepts() == []
+    assert 'kind = "shared"' in (root / "acadus-kb.toml").read_text()
+    personal.SqliteOverlayBackend(personal.overlay_path(kb)).set_focus(ALICE, ["x"])
+    assert git(root, "status", "--porcelain") == ""
+
+
+def test_focus_command_in_a_personal_kb_edits_the_config(gkb, capsys):
+    assert cli(capsys, "focus", "show")["focus"] == []
+    assert cli(capsys, "focus", "set", "pull-request-triage", "code-review")["focus"] == ["pull-request-triage", "code-review"]
+    assert 'concepts = ["pull-request-triage", "code-review"]' in (gkb.root / "acadus-kb.toml").read_text()
+    assert any(r["focus_concepts"] for r in cli(capsys, "queue")["queue"])
+    assert "not concepts" in cli(capsys, "focus", "set", "nonsense")["reason"]
+    assert "usage" in cli(capsys, "focus", "set")["reason"]
+    assert cli(capsys, "focus", "clear")["focus"] == []
+    assert "concepts = []" in (gkb.root / "acadus-kb.toml").read_text()
+
+
+def test_focus_command_in_a_shared_kb_is_per_user(shared, capsys):
+    cfg_before = (shared.root / "acadus-kb.toml").read_text()
+    assert cli(capsys, "focus", "set", "code-review", "--user", BOB)["focus"] == ["code-review"]
+    assert cli(capsys, "focus", "show", "--user", BOB)["focus"] == ["code-review"]
+    assert cli(capsys, "focus", "show", "--user", ALICE)["focus"] == []
+    assert cli(capsys, "focus", "show")["focus"] == []
+    assert "shared" in cli(capsys, "focus", "set", "code-review")["reason"]
+    assert (shared.root / "acadus-kb.toml").read_text() == cfg_before
+    bob = {r["id"]: r for r in cli(capsys, "queue", "--user", BOB)["queue"]}
+    assert bob[IDS["target"]]["focus_concepts"] == ["pull-request-triage"]  # a child of code-review
+    alice = {r["id"]: r for r in cli(capsys, "queue", "--user", ALICE)["queue"]}
+    assert alice[IDS["target"]]["focus_concepts"] == []
+    assert cli(capsys, "focus", "clear", "--user", BOB)["focus"] == []
 
 
 def test_invalid_kind_is_an_error(kb):

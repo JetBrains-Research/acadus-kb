@@ -187,6 +187,8 @@ class Validator:
                     if data["kind"] == "dedupe-papers" and pid not in paper_ids:
                         errors.append(f"{rel}: patch.{key} names unknown paper {pid!r}")
 
+        errors += self._overlay_untracked()
+
         # Human-reviewed records stay byte-identical to their committed version.
         errors += self._human_reviewed(store, changed)
         return errors
@@ -303,6 +305,15 @@ class Validator:
             hint = f" (edit registry/{kind}s.json, which the file mirrors)" if set(diff) & {"label", "aliases", "parents", "related", "about"} else ""
             errors.append(f"{rel}: {what} do not match a fresh regeneration{hint}")
         return errors
+
+    def _overlay_untracked(self) -> list[str]:
+        """A shared KB's overlay holds people's private state; git must not track it."""
+        if self.kind != "shared" or self.converting:
+            return []
+        from .personal import tracked_overlay_files
+        files = tracked_overlay_files(self.kb)
+        return [f"{f}: tracked by git in a shared knowledge base; private state must stay out of git "
+                f"(run `git rm --cached -r overlay` and keep `overlay/` in .gitignore)" for f in files]
 
     def _human_reviewed(self, store, changed: list[str] | None) -> list[str]:
         """Compares human_reviewed records with git HEAD, outside `reading`."""

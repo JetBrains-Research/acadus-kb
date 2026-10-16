@@ -23,7 +23,7 @@ my-kb/
 ├── briefs/<date>.md         dated summaries of what moved
 ├── prompts/, schema/        the literal model instructions and output schemas
 ├── inbox/                   drop PDFs and .bib files here
-├── overlay/                 per-person reading state and notes (shared knowledge bases); committed
+├── overlay/                 per-person reading state and notes (shared knowledge bases); git-ignored
 │   └── personal.sqlite
 └── .acadus-kb/              derived state, never committed
     ├── index.sqlite         the query index
@@ -35,9 +35,9 @@ my-kb/
 ```
 
 Everything outside `.acadus-kb/` is the knowledge base proper and lives in
-git, `overlay/` included (it exists only in a shared knowledge base, see
-[Personal state](#personal-state-and-knowledge-base-kinds)). Everything
-inside `.acadus-kb/` can be rebuilt: `acadus-kb reindex` rebuilds the
+git, except `overlay/`, which exists only in a shared knowledge base and stays
+out of git (see [Personal state](#personal-state-and-knowledge-base-kinds)).
+Everything inside `.acadus-kb/` can be rebuilt: `acadus-kb reindex` rebuilds the
 index, and a sync re-fetches missing text.
 
 ## Records
@@ -184,7 +184,7 @@ Three things belong to a person: the `reading` block (status, `added_at`,
 | `kb.kind` | Where personal state lives | Notes |
 |---|---|---|
 | `personal` (default; every existing knowledge base) | The record files and the config, as always: the `reading` block in each paper's frontmatter, `## Notes` in its body, `[focus] concepts` in `acadus-kb.toml` | `## Notes` is yours |
-| `shared` | A per-user overlay, never the files or the index. Locally it is the SQLite file `overlay/personal.sqlite`, one row per (user, record) | `## Notes` is the team's: every reader sees it and a maintainer edits it. A person's own notes are kept in their overlay |
+| `shared` | A per-user overlay, never the record files, the config, or the index. Locally it is the SQLite file `overlay/personal.sqlite`, one row per (user, record), listed in `.gitignore`. A server keeps the overlay in its database | `## Notes` is the team's: every reader sees it and a maintainer edits it. A person's own notes are kept in their overlay |
 
 Every reader and writer of personal state goes through one interface in
 `personal.py`: `for_kb(kb, user)` returns a `FilePersonalState` for a personal
@@ -232,7 +232,8 @@ In a shared knowledge base:
 `acadus-kb kind set shared --owner EMAIL` converts a personal knowledge base.
 It moves every paper's `reading` block and `## Notes` into the overlay of the
 owner, moves `[focus] concepts` with them, writes `added_at` in place of the
-block, sets `kb.kind`, rebuilds the index, and commits the result.
+block, sets `kb.kind`, adds `overlay/` to `.gitignore` (and untracks the folder
+if git tracked it), rebuilds the index, and commits the result.
 `--keep-notes-as-team-notes` leaves each `## Notes` in the record instead.
 `acadus-kb kind set personal --from-user EMAIL` reverses it from one user's
 overlay. The conversion edits record text in place, so a paper that went
@@ -240,10 +241,17 @@ shared and came back has exactly its original bytes, `human_reviewed` records
 included, and a record that cannot be restored byte for byte stops the run
 before anything is written. Both directions refuse to run on a dirty git
 working tree. Rows of other users stay in `overlay/personal.sqlite` after a
-conversion back (the result lists them).
+conversion back (the result lists them), and then `overlay/` stays in
+`.gitignore` so a personal knowledge base never commits them; with no other
+rows the file and the ignore line are removed.
 
-`overlay/` holds private state. Leave it out of anything that leaves the
-machine (a push of a shared knowledge base to a remote, a tarball).
+`overlay/` holds private state, so a shared knowledge base keeps it out of
+git. A sync's commit leaves it out (a personal knowledge base's commit
+includes `overlay/`, which a personal KB uses only for state on records it
+does not own), `init --kind shared` writes the ignore line, and `validate`
+fails when git tracks any file under `overlay/` in a shared knowledge base.
+Anything else that copies a shared knowledge base (a tarball, a push) must
+skip `overlay/` too.
 
 `personal.strip_personal(text, keep_team_notes=False)` returns a paper
 record's text without the `reading` block, `added_at`, and the notes (kept

@@ -11,7 +11,7 @@ success and 1 otherwise.
 
 | Command | What it does |
 |---|---|
-| `init [PATH] [--name NAME] [--no-git]` | Writes `acadus-kb.toml`, the folders, the prompts and schemas, and a git repository with a first commit |
+| `init [PATH] [--name NAME] [--no-git] [--kind personal\|shared]` | Writes `acadus-kb.toml`, the folders, the prompts and schemas, and a git repository with a first commit. `--kind shared` sets `kb.kind = "shared"` and adds `overlay/` to `.gitignore` |
 | `doctor [--smoke]` | Checks the `claude` binary and version, authentication, context isolation, Python dependencies, git, Zotero, and the contact email. `--smoke` makes four small real calls to confirm structured output, isolation, large stdin, and cost reporting |
 | `update-assets [--force]` | Copies the packaged prompts and schemas into the knowledge base. Without `--force` only missing files are written; with it, local edits are overwritten and every card whose prompt changed becomes stale |
 
@@ -25,9 +25,10 @@ success and 1 otherwise.
 | `promote [--kind concept\|challenge --key KEY]... [--budget-usd X]` | Completes the candidates at the promotion threshold that lack a definition, a parent, or a scope, then promotes them. With `--key`, completes those candidates even if they were tried before |
 | `dedupe [--dry-run] [--include-possible]` | Scans the library for duplicate papers and files `dedupe-papers` proposals for the same and likely ones |
 | `mark ID unread\|skimmed\|reading\|read [--priority N] [--user EMAIL]` | Sets a paper's reading status, the one field you write. In a shared knowledge base the status is kept per person in the overlay and `--user` (or `ACADUS_USER`) is required; without it the command fails and says why |
+| `focus show\|set SLUG...\|clear [--user EMAIL]` | The concepts the reading queue favours (their sub-concepts count too). In a personal knowledge base this edits `[focus] concepts` in `acadus-kb.toml`; in a shared one it changes `--user`'s own list in the overlay and needs a user. `set` accepts only concepts in the registry |
 | `kind show` | Prints the knowledge base's kind, `personal` or `shared` |
-| `kind set shared --owner EMAIL [--keep-notes-as-team-notes]` | Converts a personal knowledge base to a shared one: each paper's `reading` block and `## Notes`, and `[focus] concepts`, move into the overlay of the owner (`overlay/personal.sqlite`), each record keeps an `added_at` date, and the change is committed (`validate` compares `human_reviewed` records with git HEAD, so the commit is part of the conversion). `--keep-notes-as-team-notes` leaves the notes in the records. Refuses on a dirty git working tree |
-| `kind set personal --from-user EMAIL` | The reverse: one user's overlay becomes the reading blocks and notes in the records, byte for byte as they were. Refuses on a dirty git working tree and when the overlay has nothing for that user. Other users' rows stay in the overlay and are listed in the result |
+| `kind set shared --owner EMAIL [--keep-notes-as-team-notes]` | Converts a personal knowledge base to a shared one: each paper's `reading` block and `## Notes`, and `[focus] concepts`, move into the overlay of the owner (`overlay/personal.sqlite`), each record keeps an `added_at` date, and the change is committed with `overlay/` added to `.gitignore` and untracked (`validate` compares `human_reviewed` records with git HEAD, so the commit is part of the conversion). `--keep-notes-as-team-notes` leaves the notes in the records. Refuses on a dirty git working tree |
+| `kind set personal --from-user EMAIL` | The reverse: one user's overlay becomes the reading blocks and notes in the records, byte for byte as they were, and the `.gitignore` line is removed unless other users' rows remain. Refuses on a dirty git working tree and when the overlay has nothing for that user. Other users' rows stay in the overlay and are listed in the result |
 
 ## Reading
 

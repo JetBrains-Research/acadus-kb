@@ -49,7 +49,7 @@ def _table(rows: list[list], headers: list[str]) -> None:
 
 def cmd_init(args) -> dict:
     from .init import init
-    res = init(Path(args.path or "."), name=args.name, git=not args.no_git)
+    res = init(Path(args.path or "."), name=args.name, git=not args.no_git, kind=args.kind)
     say(f"Initialized acadus-kb at {res['root']} ({len(res['created'])} items created, git {res['git']}).")
     return res
 
@@ -443,6 +443,28 @@ def cmd_kind(args) -> dict:
     return res
 
 
+def cmd_focus(args) -> dict:
+    from . import personal
+    from .kb import Store
+    kb = _kb(args)
+    state = personal.for_kb(kb, _user(args))
+    if args.action == "show":
+        pass
+    elif args.action == "clear":
+        state.set_focus_concepts([])
+    else:
+        if not args.slugs:
+            raise KBError("usage: acadus-kb focus set SLUG...")
+        known = {e["slug"] for e in Store(kb).registry("concept")}
+        unknown = [s for s in args.slugs if s not in known]
+        if unknown:
+            raise KBError(f"not concepts in this knowledge base: {', '.join(unknown)}")
+        state.set_focus_concepts(list(dict.fromkeys(args.slugs)))
+    focus = state.focus_concepts()
+    say(", ".join(focus) if focus else "No focus concepts.")
+    return {"status": "success", "focus": focus}
+
+
 def cmd_update_assets(args) -> dict:
     from .init import update_assets
     kb = _kb(args)
@@ -477,6 +499,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("path", nargs="?")
     s.add_argument("--name")
     s.add_argument("--no-git", action="store_true")
+    s.add_argument("--kind", choices=["personal", "shared"], default="personal",
+                   help="shared: reading state and notes live in per-person overlays that git ignores")
     s.set_defaults(func=cmd_init)
 
     s = sub.add_parser("doctor", help="check the claude binary, auth mode, isolation, Zotero paths")
@@ -624,6 +648,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--keep-notes-as-team-notes", action="store_true",
                    help="set shared: leave each paper's ## Notes in the record as team notes instead of moving it to the owner")
     s.set_defaults(func=cmd_kind)
+
+    s = sub.add_parser("focus", help="show, set, or clear the concepts the reading queue favours")
+    s.add_argument("action", choices=["show", "set", "clear"])
+    s.add_argument("slugs", nargs="*", metavar="SLUG")
+    _user_option(s, "shared KB: whose focus concepts these are")
+    s.set_defaults(func=cmd_focus)
 
     s = sub.add_parser("agent", help="install the acadus-kb skill and MCP server into Claude Code or Codex")
     s.add_argument("action", choices=["install", "uninstall"])

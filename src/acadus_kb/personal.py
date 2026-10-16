@@ -351,6 +351,41 @@ class SqliteOverlayBackend(OverlayBackend):
         return True
 
 
+IGNORE_LINE = f"{OVERLAY_DIR}/"
+
+
+def ignore_overlay(kb) -> None:
+    """Adds `overlay/` to the KB's .gitignore: a shared KB's overlay holds
+    people's private state and must stay out of git."""
+    path = kb.root / ".gitignore"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if IGNORE_LINE in text.splitlines():
+        return
+    path.write_text(text + ("" if not text or text.endswith("\n") else "\n") + IGNORE_LINE + "\n", encoding="utf-8")
+
+
+def unignore_overlay(kb) -> None:
+    path = kb.root / ".gitignore"
+    if not path.exists():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    kept = [l for l in lines if l.strip() != IGNORE_LINE]
+    if kept == lines:
+        return
+    if kept:
+        path.write_text("".join(kept), encoding="utf-8")
+    else:
+        path.unlink()
+
+
+def tracked_overlay_files(kb) -> list[str]:
+    """Files under overlay/ that git tracks (there should be none in a shared KB)."""
+    if not kb.is_git():
+        return []
+    r = kb.git("ls-files", "--", OVERLAY_DIR, check=False)
+    return r.stdout.split() if r.returncode == 0 else []
+
+
 def overlay_path(kb) -> Path:
     return kb.root / OVERLAY_DIR / OVERLAY_FILE
 

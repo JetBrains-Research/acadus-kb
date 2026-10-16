@@ -8,9 +8,11 @@ has exactly the bytes it started with, human_reviewed records included. The
 conversion checks that for every record before it writes anything, and a
 record it cannot restore byte for byte stops the whole run.
 
-The overlay lives at `overlay/personal.sqlite` and is committed with the KB.
-It holds a person's private state, so a shared KB that leaves the machine
-(a push to a remote, a tarball) must leave `overlay/` behind."""
+The overlay lives at `overlay/personal.sqlite`.
+It holds a person's private state, so in a shared KB it is listed in
+.gitignore and never committed (converting to shared adds the ignore line and
+untracks the folder; converting back removes the line unless other users'
+rows remain)."""
 from __future__ import annotations
 
 import shutil
@@ -127,6 +129,9 @@ def to_shared(kb, owner, keep_notes_as_team_notes: bool = False) -> dict:
                 backend.remove_if_empty()
             raise
         _write_config(kb, "shared", focus=[] if focus else None)
+        personal.ignore_overlay(kb)
+        if personal.tracked_overlay_files(kb):
+            kb.git("rm", "--cached", "-r", "-q", "--", personal.OVERLAY_DIR)
         index.update(kb, full=True)
         sha = _commit(kb, f"acadus-kb: convert to a shared knowledge base (state of {email} moved to overlay/)")
     return {"status": "success", "kind": "shared", "owner": email, "papers": len(moved_reading),
@@ -171,6 +176,9 @@ def to_personal(kb, from_user) -> dict:
         others = backend.users()
         if hasattr(backend, "remove_if_empty"):
             backend.remove_if_empty()
+        if not others:
+            # Other people's rows stay ignored by git, so a personal KB never commits them.
+            personal.unignore_overlay(kb)
         index.update(kb, full=True)
         sha = _commit(kb, f"acadus-kb: convert to a personal knowledge base (state of {email} moved into the records)")
     return {"status": "success", "kind": "personal", "from_user": email, "papers": restored,
