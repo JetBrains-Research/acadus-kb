@@ -158,8 +158,9 @@ See [MCP server](docs/mcp.md) and [Agents](docs/agents.md).
 `acadus-kb serve web` serves the UI and its JSON API on 127.0.0.1:8421.
 Drop PDFs anywhere on the page, see the plan and its cost, and watch the
 stages run. Papers without full text get a Source panel to retry, upload the
-PDF, set a DOI or arXiv id, or paste the text. Ask answers questions with
-`claude -p` and the MCP tools, citing claims. See
+PDF, set a DOI or arXiv id, or paste the text. Ask answers questions over the
+knowledge base's read tools, citing claims: with `claude -p`, or with
+acadus-kb's own agent harness when the provider is not `claude-cli`. See
 [Web UI](docs/web-ui.md).
 
 ## Teams and organizations
