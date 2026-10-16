@@ -12,19 +12,11 @@ import asyncio
 import json
 import os
 import re
-import shutil
-import sys
 from pathlib import Path
 
 import mcp.client.stdio  # noqa: F401  (binds sys.stderr at import time; see test_golden_personal)
-import pytest
 
-from acadus_kb import util
-from acadus_kb.kb import KB
-
-GOLDEN_DIR = Path(__file__).parent / "golden"
-GOLDEN_FILE = GOLDEN_DIR / "mcp.json"
-TODAY = "2026-10-16"
+GOLDEN_FILE = Path(__file__).parent / "golden" / "mcp.json"
 IDS = {
     "target": "lovelace2025targetreview-c5skct", "r1": "hopper2024firstreader-si3ykn", "r2": "liskov2023secondreader-za5r4b",
     "r3": "dijkstra2022thirdreader-7m7dee", "other": "knuth2021unrelatedunread-i43mcm", "sixth": "turing2025sixthfrozen-bxjstk",
@@ -68,20 +60,6 @@ CALLS = [
     ("get", {}),
     ("search", {"query": "x", "limit": "many"}),
 ]
-
-
-@pytest.fixture
-def golden_kb(tmp_path, monkeypatch):
-    root = tmp_path / "kb"
-    shutil.copytree(GOLDEN_DIR / "kb", root)
-    for name, mod in list(sys.modules.items()):
-        if name.startswith("acadus_kb") and getattr(mod, "today", None) is util.today:
-            monkeypatch.setattr(mod, "today", lambda: TODAY)
-    monkeypatch.setattr(util, "today", lambda: TODAY)
-    monkeypatch.setenv("ACADUS_KB_ROOT", str(root))
-    monkeypatch.delenv("ACADUS_USER", raising=False)
-    monkeypatch.chdir(root)
-    return KB(root)
 
 
 def wire(server, name, args) -> dict:
