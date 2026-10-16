@@ -533,6 +533,8 @@ M11a fixes and polish (multi-tenancy work).
   `producer` column (migration 5, an `ALTER TABLE ... ADD COLUMN`): the contributor for a
   contributed card, the publisher for a cached card. `GET /api/ledger?by=producer`,
   `acadus-kb ledger --server --by producer`, and the Ledger page group by it.
+- Documented that an Ask in progress is lost when the server restarts (its stream ends and the
+  answer is not saved); see `docs/server.md` Limits and `docs/troubleshooting.md`.
 
 ## 1.1.0 (2026-10-04)
 

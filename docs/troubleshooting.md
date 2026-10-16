@@ -33,6 +33,11 @@ provider), or `"claude-cli"`, or choose `anthropic-sdk` or
 caps spending with `web.ask_budget_usd`, which needs prices. Add `[pricing."<model>"]`
 with `input` and `output` for the `provider.model_ask` model.
 
+**An Ask disappeared after the server restarted.** An Ask runs inside the
+server process and its answer is saved to your history only when it finishes.
+A restart or crash while it was running loses the stream and the answer, so
+ask the question again. Finished answers are kept.
+
 **Ask stops with a note about turns, budget, or time.** The model did not
 finish inside `web.ask_max_turns`, `web.ask_budget_usd`, or `web.ask_timeout_s`.
 The answer shown is what it had written. Raise the limit, or narrow the

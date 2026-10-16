@@ -919,6 +919,7 @@ audit row listing the folders it removed.
 | Live tokens per person | `auth.pat_max_per_user` |
 | Questions answered at once | `jobs.max_concurrent_asks`; each one is capped by the KB's `web.ask_max_turns`, `web.ask_budget_usd`, and `web.ask_timeout_s`, each held to the server's `limits.ask_*` ceiling when one is set |
 | Job run time | `jobs.timeout_s` |
+| Ask across a restart | An Ask in progress does not survive one. It runs in the server process and streams through memory, and its answer is saved to the person's history only when it finishes. A restart or crash while a question is running ends the stream and drops the answer: nothing is saved, and the person asks again. Finished answers are in the database and stay |
 | Email addresses | 320 characters |
 
 In header mode, a request reads the database and writes only to create a
