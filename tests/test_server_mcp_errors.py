@@ -6,8 +6,7 @@ import dataclasses
 import functools
 import json
 
-import pytest
-from test_server_web import BOB, h, mcp_call  # noqa: F401  (h is a fixture)
+from test_server_web import BOB, h, mcp_call  # noqa: F401, F811  (h is a fixture)
 
 from acadus_kb import tools
 from acadus_kb.kb import KBError, LockBusy
@@ -27,7 +26,7 @@ def replace_handler(monkeypatch, name, raiser):
     monkeypatch.setitem(tools.REGISTRY, name, dataclasses.replace(original, handler=failing))
 
 
-def test_a_user_facing_error_reaches_the_client_with_its_message(h):
+def test_a_user_facing_error_reaches_the_client_with_its_message(h):  # noqa: F811
     text = error_text(mcp_call(h, BOB, URL, "get", {"id": "no-such-record"}))
     assert "no paper, concept, challenge, or claim with id 'no-such-record'" in text
     text = error_text(mcp_call(h, BOB, URL, "mark", {"paper_id": "no-such-paper", "status": "read"}))
@@ -36,7 +35,7 @@ def test_a_user_facing_error_reaches_the_client_with_its_message(h):
     assert "only SELECT" in text
 
 
-def test_an_unexpected_exception_stays_generic(h, monkeypatch):
+def test_an_unexpected_exception_stays_generic(h, monkeypatch):  # noqa: F811
     secret = "sk-ant-SECRET-1234"
 
     def boom(kb):
@@ -49,7 +48,7 @@ def test_an_unexpected_exception_stays_generic(h, monkeypatch):
     assert secret not in json.dumps(res) and str(h.folder("hax")) not in json.dumps(res) and "Traceback" not in json.dumps(res)
 
 
-def test_a_lock_error_does_not_name_the_lock_file_the_pid_or_the_command(h, monkeypatch):
+def test_a_lock_error_does_not_name_the_lock_file_the_pid_or_the_command(h, monkeypatch):  # noqa: F811
     def busy(kb):
         raise LockBusy(f"{kb.root}/.acadus-kb/lock is held by pid 4242 (acadus-kb sync --user alice@example.org)")
 
@@ -59,7 +58,7 @@ def test_a_lock_error_does_not_name_the_lock_file_the_pid_or_the_command(h, monk
     assert "4242" not in text and "alice@example.org" not in text and str(h.folder("hax")) not in text
 
 
-def test_the_knowledge_base_folder_is_scrubbed_from_a_user_facing_error(h, monkeypatch):
+def test_the_knowledge_base_folder_is_scrubbed_from_a_user_facing_error(h, monkeypatch):  # noqa: F811
     def failing(kb):
         raise KBError(f"could not read {kb.root}/registry/concepts.json")
 
