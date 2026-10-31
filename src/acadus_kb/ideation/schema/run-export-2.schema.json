@@ -1,5 +1,5 @@
 {
-  "$comment": "Copied unchanged from acadus-exp, src/acadus_exp/schema/acadus-run-2.schema.json, at commit 10a65189e1bd32eebd879b707e4adc83828c9d24. acadus-exp owns this format; do not edit this copy, replace it from there.",
+  "$comment": "Copied unchanged from acadus-exp, src/acadus_exp/schema/acadus-run-2.schema.json, at commit d6edd36f22ec960f69c080544a74a90544329807. acadus-exp owns this format; do not edit this copy, replace it from there.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "acadus-run-2.schema.json",
   "title": "Run export, format acadus-run/2",

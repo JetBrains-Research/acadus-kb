@@ -16,6 +16,8 @@ Read-only and free; nothing here calls a model or writes. Each event is `{at, ki
 - `status`: a status change that was proposed (from a resolved `ideation-status` proposal), approved or not."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from acadus_kb import kbid
 from acadus_kb.kb import KBError, Store
 from acadus_kb.proposals import resolved_proposals
@@ -25,6 +27,19 @@ from . import model, ops, refs, results, sessions, view
 FOLLOWED = ("derived-from", "refines", "supersedes")
 DEPTH = 3
 _RANK = {"version": 0, "grounding": 1, "session": 2, "related-idea": 3, "code": 4, "result": 5, "status": 6}
+
+
+_EPOCH = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def instant(at) -> datetime:
+    """`at` as a UTC instant, so `...:09.875Z` sorts after `...:09Z` (a string comparison puts it first). A value that
+    does not parse, or none, sorts first."""
+    try:
+        t = datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+    except ValueError:
+        return _EPOCH
+    return t.astimezone(timezone.utc) if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
 def _related(store, fm: dict) -> list[dict]:
@@ -178,7 +193,7 @@ def trajectory(kb, idea_id: str) -> dict:
                            "layer": e["layer"], "relation": e["relation"], "evidence": e["evidence"],
                            "by": e.get("accepted_by")})
     events += _session_events(store, fm) + _related(store, fm) + _code_events(store, fm) + _result_events(store, fm) + _status_events(store, idea_id)
-    events.sort(key=lambda e: (e["at"] or "", _RANK[e["kind"]], str(e.get("idea") or e.get("implementation") or e.get("result") or e.get("version") or "")))
+    events.sort(key=lambda e: (instant(e["at"]), e["at"] or "", _RANK[e["kind"]], str(e.get("idea") or e.get("implementation") or e.get("result") or e.get("version") or "")))
     out = {"status": "success", "idea": {"id": idea_id, "title": fm["title"], "status": fm["status"],
                                          "version": fm["version"], "ref": refs.idea_ref(idea_id, fm["version"], kbid.get(kb))},
            "events": events, "total": len(events)}

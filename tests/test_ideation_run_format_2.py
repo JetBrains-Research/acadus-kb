@@ -71,7 +71,7 @@ def test_the_v2_schema_is_a_copy_that_names_its_source_and_is_copied_into_the_kb
     text = (Path(results.__file__).parent / "schema" / "run-export-2.schema.json").read_text(encoding="utf-8")
     schema = json.loads(text)
     assert schema["$id"] == "acadus-run-2.schema.json" and schema["properties"]["format"] == {"const": "acadus-run/2"}
-    assert "acadus-exp" in schema["$comment"] and "10a65189e1bd32eebd879b707e4adc83828c9d24" in schema["$comment"]
+    assert "acadus-exp" in schema["$comment"] and "d6edd36f22ec960f69c080544a74a90544329807" in schema["$comment"]
     assert (ikb.root / "schema" / "ideation" / "run-export-2.schema.json").exists()
     assert (ikb.root / "schema" / "ideation" / "run-export.schema.json").exists()
 

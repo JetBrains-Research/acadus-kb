@@ -358,3 +358,18 @@ def test_the_cli_prints_the_code_event_and_the_experiment(ikb, idea, run, tmp_pa
 
 def test_the_trajectory_function_ranks_code_before_result_at_the_same_time():
     assert traj._RANK["code"] < traj._RANK["result"] < traj._RANK["status"]
+
+
+def test_events_are_ordered_by_instant_not_by_string():
+    assert "2026-10-31T16:21:09.875Z" < "2026-10-31T16:21:09Z"                       # the string order is wrong
+    assert traj.instant("2026-10-31T16:21:09Z") < traj.instant("2026-10-31T16:21:09.875Z")
+    assert traj.instant("2026-10-31T16:21:09+02:00") < traj.instant("2026-10-31T15:21:09Z")
+    assert traj.instant(None) <= traj.instant("garbage") < traj.instant("2026-01-01T00:00:00Z")
+
+
+def test_the_trajectory_puts_a_millisecond_run_after_a_whole_second_version(ikb, idea, run, tmp_path):
+    version_at = [e for e in run("ideation", "trajectory", idea)["events"] if e["kind"] == "version"][0]["at"]
+    stamp = version_at.rstrip("Z").split(".")[0] + ".875Z"
+    add(run, idea, [write(tmp_path, run_export(idea, 1, timestamp=stamp), "r.json")])
+    kinds = [e["kind"] for e in run("ideation", "trajectory", idea)["events"]]
+    assert kinds.index("version") < kinds.index("code")
