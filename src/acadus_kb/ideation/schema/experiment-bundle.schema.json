@@ -1,5 +1,5 @@
 {
-  "$comment": "Copied unchanged from acadus-exp, src/acadus_exp/schema/acadus-experiment-bundle-1.schema.json, at commit d6265e7766fc5545f25d867af8eb7f59a0925dca. acadus-exp owns this format; do not edit this copy, replace it from there.",
+  "$comment": "Copied unchanged from acadus-exp, src/acadus_exp/schema/acadus-experiment-bundle-1.schema.json, at commit 10a65189e1bd32eebd879b707e4adc83828c9d24. acadus-exp owns this format; do not edit this copy, replace it from there.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "acadus-experiment-bundle-1.schema.json",
   "title": "Experiment bundle manifest, .acadus/exports/<experiment id>/bundle.json, format acadus-experiment-bundle/1",
