@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vocabulary across knowledge bases#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html" aria-current="page"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Vocabulary</b><span>docs/vocabulary.md</span></div>
+    <h1 id="vocabulary-across-knowledge-bases">Vocabulary across knowledge bases<a class="anchor" href="#vocabulary-across-knowledge-bases" title="Permanent link">#</a></h1>
+<p>Every knowledge base has its own controlled vocabulary: the concepts and
+challenges in its registry. A knowledge base that subscribes to others
+(<a href="federation.html">federation.md</a>) keeps its own vocabulary and records which of
+its entries mean the same thing as, or relate to, an entry of an upstream.
+These records are <strong>mappings</strong>. They follow the way ontology matching works:
+the five mapping predicates of SKOS (the W3C's Simple Knowledge Organization
+System), and the field names and justification terms of SSSOM (the Simple
+Standard for Sharing Ontological Mappings).</p>
+<p><img alt="A concept page with its mappings to two upstreams" src="images/vocabulary-mappings.png" /></p>
+<h2 id="why-mappings-and-not-merges">Why mappings and not merges<a class="anchor" href="#why-mappings-and-not-merges" title="Permanent link">#</a></h2>
+<p>Merging two registries would make one team's vocabulary change when another
+team renames, splits, or retires an entry. It would also force a decision on
+every term where two teams use one word for two ideas (to one team, "trust"
+is how far people rely on a tool, to another it is how far they believe a
+colleague). A mapping states a relation and leaves both vocabularies where
+they are:</p>
+<ul>
+<li>Your records keep your labels, your definitions, and your hierarchy.</li>
+<li>The upstream's records stay in the upstream. A mapping points at one.</li>
+<li>A relation can be loose. A concept can be close to one upstream entry and
+  narrower than another, which a merge cannot say.</li>
+<li>Each mapping is a row with who made it and why, so it can be reviewed,
+  exported, and changed without touching a record.</li>
+</ul>
+<h2 id="the-five-predicates">The five predicates<a class="anchor" href="#the-five-predicates" title="Permanent link">#</a></h2>
+<p>A mapping goes from one of your entries (the subject) to an entry of an
+upstream (the object). The predicate says how the object relates to the
+subject. The examples use software engineering vocabulary.</p>
+<table>
+<thead>
+<tr>
+<th>Predicate</th>
+<th>In plain words</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>skos:exactMatch</code></td>
+<td>The same idea. Either name could stand for the other.</td>
+<td>Your <code>Flaky tests</code> and the upstream's <code>Test flakiness</code></td>
+</tr>
+<tr>
+<td><code>skos:closeMatch</code></td>
+<td>The same idea in most uses, with a difference in scope or emphasis.</td>
+<td>Your <code>Code review</code> (people reading each other's changes) and the upstream's <code>Pull request review</code> (which also covers bot reviewers)</td>
+</tr>
+<tr>
+<td><code>skos:broadMatch</code></td>
+<td>The upstream entry is broader than yours. Yours is a kind of it, or a part of it.</td>
+<td>Your <code>Mutation testing</code> and the upstream's <code>Software testing</code></td>
+</tr>
+<tr>
+<td><code>skos:narrowMatch</code></td>
+<td>The upstream entry is narrower than yours.</td>
+<td>Your <code>Static analysis</code> and the upstream's <code>Null pointer analysis</code></td>
+</tr>
+<tr>
+<td><code>skos:relatedMatch</code></td>
+<td>They are connected, and none of the above holds.</td>
+<td>Your <code>Code review</code> and the upstream's <code>Developer onboarding</code></td>
+</tr>
+</tbody>
+</table>
+<p>Looked at from the upstream's side, broad and narrow swap: if your
+<code>Mutation testing</code> has a <code>broadMatch</code> to the upstream's <code>Software testing</code>,
+then your concept is narrower than the upstream's. Pages that show a mapping
+use the words "same as", "close to", "broader than", "narrower than", and
+"related to" for how the <em>other</em> entry relates to the one you are viewing, and
+swap broad and narrow when you view the upstream's entry.</p>
+<p>Rules:</p>
+<ul>
+<li>One subject has at most one <code>exactMatch</code> to one upstream. It may have any
+  number of <code>closeMatch</code>, <code>broadMatch</code>, <code>narrowMatch</code>, and <code>relatedMatch</code> rows,
+  and one row per pair of subject and object.</li>
+<li>Two of your concepts may map to the same upstream concept, with any
+  predicate, <code>exactMatch</code> included. Two exact matches to one target can mean that
+  your own two concepts duplicate each other; <code>acadus-kb hygiene</code> reviews
+  near-duplicate labels.</li>
+<li>A concept maps to a concept and a challenge maps to a challenge.</li>
+</ul>
+<h2 id="hub-and-spoke">Hub and spoke<a class="anchor" href="#hub-and-spoke" title="Permanent link">#</a></h2>
+<p>The shared knowledge base's registry is the hub: the vocabulary a team or an
+organization agrees on. Each personal or team knowledge base is a spoke. It
+keeps its own registry and one mapping set per upstream it subscribes to.
+A mapping set names one hop, from your entry to an entry of that upstream.
+Mappings are not followed through a chain, so a mapping that the upstream
+itself has to a third knowledge base does not carry over to yours.</p>
+<h2 id="where-mappings-live">Where mappings live<a class="anchor" href="#where-mappings-live" title="Permanent link">#</a></h2>
+<p><code>registry/mappings/&lt;upstream&gt;.json</code> holds one JSON array per upstream, sorted
+by subject and object, committed with the knowledge base:</p>
+<pre><code class="language-json">[
+  {
+    &quot;subject_id&quot;: &quot;calibrated-trust&quot;,
+    &quot;predicate_id&quot;: &quot;skos:closeMatch&quot;,
+    &quot;object_id&quot;: &quot;trust-calibration&quot;,
+    &quot;object_label&quot;: &quot;Trust calibration&quot;,
+    &quot;confidence&quot;: 0.9,
+    &quot;mapping_justification&quot;: &quot;semapv:ManualMappingCuration&quot;,
+    &quot;author_id&quot;: &quot;alice@example.org&quot;,
+    &quot;mapping_date&quot;: &quot;2026-10-16&quot;,
+    &quot;subject_type&quot;: &quot;concept&quot;,
+    &quot;comment&quot;: &quot;Both treat trust as reliance that fits reliability.&quot;
+  }
+]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>subject_id</code>, <code>subject_type</code></td>
+<td>The slug of your entry, and <code>concept</code> or <code>challenge</code></td>
+</tr>
+<tr>
+<td><code>predicate_id</code></td>
+<td>One of the five predicates above</td>
+</tr>
+<tr>
+<td><code>object_id</code>, <code>object_label</code></td>
+<td>The slug of the upstream's entry, and its label when the mapping was made or last checked (it stays readable when the upstream has gone)</td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td>Optional, 0 to 1. A lexical match records its string similarity; an approved model suggestion keeps the model's confidence</td>
+</tr>
+<tr>
+<td><code>mapping_justification</code></td>
+<td><code>semapv:LexicalMatching</code> (labels or aliases agree), <code>semapv:SemanticSimilarityThresholdMatching</code> (the model's judgement; only proposals carry this, see below), or <code>semapv:ManualMappingCuration</code> (a person approved it, or wrote it)</td>
+</tr>
+<tr>
+<td><code>author_id</code></td>
+<td>Optional. The person who approved the mapping: the <code>--user</code> or <code>ACADUS_USER</code> email, else the git email of the repository</td>
+</tr>
+<tr>
+<td><code>mapping_date</code></td>
+<td><code>YYYY-MM-DD</code>, the day the mapping was written</td>
+</tr>
+<tr>
+<td><code>comment</code></td>
+<td>Optional. The model's reason, or a note that the target was followed through a redirect</td>
+</tr>
+</tbody>
+</table>
+<p><code>schema/mapping.schema.json</code> describes the file and the validator checks it:
+every subject is in your registry, a pair of subject and object occurs once, a
+subject has one <code>exactMatch</code>, and every target is in the upstream's registry.
+The target check needs the mirror and looks at the rows a change adds or
+edits, so a pull that deletes a target does not make your next sync fail (see
+<a href="#when-the-upstream-changes">When the upstream changes</a>). A full
+<code>acadus-kb validate</code> lists every row whose target is gone and that no <code>remap</code>
+proposal (open or rejected) covers.</p>
+<h2 id="how-suggestions-are-made">How suggestions are made<a class="anchor" href="#how-suggestions-are-made" title="Permanent link">#</a></h2>
+<p><code>acadus-kb mappings suggest [UPSTREAM]</code> works on the entries that have no
+mapping to that upstream yet.</p>
+<ol>
+<li><strong>Lexical matches (free).</strong> A label or alias of your entry that equals one
+   of the upstream's after normalization (case, punctuation, and accents
+   ignored), or is at least <code>resolve.fuzzy_accept</code> similar (0.92 by default),
+   becomes an <code>exactMatch</code> with <code>semapv:LexicalMatching</code>, written straight to
+   the mapping file. A local alias that equals an upstream label counts. When a
+   subject matches two upstream entries equally well it is left to the model.</li>
+<li><strong>The model, in batches.</strong> Each remaining entry is sent with its nearest
+   eight upstream entries, ranked by label similarity, and by whether the same
+   work is linked to both. One call covers up to 30 entries of one kind
+   (concepts and challenges go in separate batches). The call is the <code>map</code>
+   stage: the prompt is <code>prompts/map.md</code>, the output schema is
+   <code>schema/map.schema.json</code>, and it uses <code>provider.model_light</code> at
+   <code>provider.effort_light</code>. For each entry the model returns zero or more
+   matches, each with a predicate, a confidence, and a one-sentence reason.
+   Code keeps only matches to a candidate that was in the pack, drops those
+   under <code>mappings.min_confidence</code>, and allows one <code>exactMatch</code> per entry.</li>
+<li><strong>Each match becomes a <code>map-concept</code> proposal.</strong> Nothing the model says is
+   written to the mapping file until a person approves it.</li>
+</ol>
+<p><strong>Shared papers are the strongest evidence.</strong> When the same work (a paper
+recognized by DOI, arXiv id, OpenAlex id, or Semantic Scholar id, as in
+<a href="federation.html#the-same-paper-in-several-layers">federation.md</a>) is linked to
+your concept A and to the upstream's concept B, the prompt lists those papers
+for that candidate and the proposal records them as evidence, each with the
+paper's id here and its id upstream. A broad concept and a narrow one can
+share papers, so the model is told that shared papers support a match and do
+not settle one.</p>
+<p>An entry is asked about once. <code>.acadus-kb/mappings/&lt;upstream&gt;.asked.json</code>
+remembers a fingerprint of what each entry was sent with, so a second run with
+the same registries and papers makes no call. <code>--again</code> asks anyway.</p>
+<h3 id="what-it-costs">What it costs<a class="anchor" href="#what-it-costs" title="Permanent link">#</a></h3>
+<p><code>acadus-kb mappings suggest --plan</code> counts the lexical matches (free), the
+entries that would go to the model, the number of calls, and the estimated
+cost, from the list prices in <code>[pricing]</code> calibrated against your earlier
+calls (the same method as <code>sync --plan</code>). It makes no call and writes
+nothing. <code>--budget-usd</code> stops the run before a call the rest of the budget
+cannot cover. The result of a real run lists each upstream's calls, written
+matches, and proposals, and the run log has every call.</p>
+<p>After <code>acadus-kb pull</code> fetched something new from an upstream, suggestions run
+once for it when <code>mappings.auto</code> is <code>true</code> (the default). Lexical matches cost
+nothing, and the model calls are capped by <code>mappings.auto_budget_usd</code> (0.25 by
+default). A failure there is reported in the pull's result and never fails the
+pull. <code>pull --offline</code> and an unchanged upstream skip it. Set
+<code>mappings.auto = false</code> to run suggestions only by hand.</p>
+<h2 id="review">Review<a class="anchor" href="#review" title="Permanent link">#</a></h2>
+<p>A <code>map-concept</code> proposal carries the predicate, the confidence, the
+justification, both definitions, and the shared papers. It is listed with the
+other proposals:</p>
+<pre><code class="language-sh">acadus-kb proposals                       # the open ones
+acadus-kb proposals show ID
+acadus-kb proposals approve ID [--user EMAIL]
+acadus-kb proposals reject ID --note &quot;different sense of trust&quot;
+</code></pre>
+<p>In the web UI the Review view shows the upstream's entry and yours side by
+side with the predicate in words, the confidence, and the shared papers (see
+<a href="web-ui.html">web-ui.md</a>). Approving writes the mapping with
+<code>semapv:ManualMappingCuration</code>, the approver as <code>author_id</code>, and today's date.
+Rejecting keeps the mapping out. A rejected proposal is filed again only when
+its evidence changes: a different set of shared papers, or a changed definition
+on either side. A different predicate for the same pair and evidence does not
+count.</p>
+<p>A proposal becomes obsolete when its subject or target is gone, the pair is
+already mapped, or the subject already has another <code>exactMatch</code>.</p>
+<h2 id="using-mappings">Using mappings<a class="anchor" href="#using-mappings" title="Permanent link">#</a></h2>
+<p>Without upstreams and mapping files every output is what it was before.</p>
+<ul>
+<li><strong>Search.</strong> A query that names one of your entries (by label or alias) that
+  has an <code>exactMatch</code> or <code>closeMatch</code> to an upstream entry also searches that
+  upstream with your entry's terms, so a person using your words finds the
+  upstream's records. Results are marked with their <code>layer</code>, and a result found
+  only through a mapping has <code>via_mapping</code> (the mapping that applied). Other
+  predicates do not expand a search. <code>--raw</code> queries are sent as written.</li>
+<li><strong><code>get</code>.</strong> A concept or challenge lists its mappings in <code>mappings</code>. Your
+  own entry shows the rows that leave it (<code>direction: out</code>); an upstream's
+  entry, read with <code>--layer</code>, shows the rows of yours that arrive at it
+  (<code>direction: in</code>). Each has the predicate, <code>words</code> (how the other entry
+  relates to this one), and the other entry's layer, id, and label. The web
+  page of a concept or challenge has a Mappings section with the same rows and
+  the upstream's badge.</li>
+<li><strong><code>graph</code> and <code>path</code>.</strong> With mappings to a selected upstream, a hop may follow
+  a mapping between layers: the edge's relation is the predicate, and it names
+  <code>src_layer</code> and <code>dst_layer</code>. From your concept, a <code>broadMatch</code> leads to the
+  upstream's broader concept, and from there its <code>parent-of</code> edges lead further
+  up its hierarchy. Nodes carry their <code>layer</code>. <code>--layer local</code> keeps the graph
+  inside your knowledge base.</li>
+</ul>
+<h2 id="export-to-sssom">Export to SSSOM<a class="anchor" href="#export-to-sssom" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb mappings export hax --sssom [--out FILE]
+</code></pre>
+<p>writes SSSOM TSV: a YAML header in <code>#</code> lines, then one row per mapping. With no
+upstream named, it writes one file for each upstream that has mappings, under
+<code>.acadus-kb/exports/</code>.</p>
+<pre><code># curie_map:
+#   skos: &quot;http://www.w3.org/2004/02/skos/core#&quot;
+#   semapv: &quot;https://w3id.org/semapv/vocab/&quot;
+#   mailto: &quot;mailto:&quot;
+#   my-field: &quot;urn:acadus-kb:my-field:concept:&quot;
+#   my-field-challenge: &quot;urn:acadus-kb:my-field:challenge:&quot;
+#   hax: &quot;urn:acadus-kb:hax:concept:&quot;
+#   hax-challenge: &quot;urn:acadus-kb:hax:challenge:&quot;
+# mapping_set_id: &quot;urn:acadus-kb:my-field:mappings:hax&quot;
+# license: &quot;https://w3id.org/sssom/license/unspecified&quot;
+subject_id  subject_label   predicate_id    object_id   object_label    mapping_justification   confidence  author_id   mapping_date    comment
+my-field:calibrated-trust   Calibrated trust    skos:closeMatch hax:trust-calibration   Trust calibration   semapv:ManualMappingCuration    0.9 mailto:alice@example.org    2026-10-16
+</code></pre>
+<p>What the export decides:</p>
+<ul>
+<li><strong>Identifiers</strong> are CURIEs. The local prefix is <code>mappings.prefix</code>, else the
+  knowledge base's name made into a prefix, and the upstream's prefix is its
+  name. A challenge uses the same prefix with <code>-challenge</code>, so the two kinds
+  stay apart in the identifiers. The <code>urn:acadus-kb:</code> namespaces name entries
+  and do not resolve on the web.</li>
+<li><strong><code>license</code></strong> is required by SSSOM. The default is SSSOM's placeholder for an
+  unspecified license; set <code>mappings.license</code> to the URL of the license you
+  publish under.</li>
+<li><strong><code>author_id</code></strong> is <code>mailto:</code> plus the approver's email, with <code>mailto</code> declared
+  in the <code>curie_map</code>.</li>
+<li><strong>Left out</strong>, because the identifiers or the mapping file already carry the
+  information, or acadus-kb has nothing reliable to put there:
+  <code>subject_type</code>, <code>object_type</code>, <code>mapping_tool</code>, <code>author_label</code>,
+  <code>mapping_set_version</code>, and <code>subject_source</code> and <code>object_source</code>.</li>
+</ul>
+<p>The <code>mapping_justification</code> column uses the semapv terms, so a tool that reads
+SSSOM can tell a lexical match from a curated one.</p>
+<h2 id="when-the-upstream-changes">When the upstream changes<a class="anchor" href="#when-the-upstream-changes" title="Permanent link">#</a></h2>
+<p>After a pull that fetched something new, <code>acadus-kb mappings reconcile</code> runs
+for the upstream (it is also a command of its own). It makes no model call.</p>
+<table>
+<thead>
+<tr>
+<th>What happened upstream</th>
+<th>What the mapping does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The target was <strong>merged</strong> into another entry. The upstream leaves a redirect stub</td>
+<td>The row follows the stub to the surviving entry. Its <code>object_id</code> and <code>object_label</code> change, and its <code>comment</code> records that it followed a redirect and when. If that makes two rows for one pair, the one that did not move stays, and among rows that moved the stronger predicate stays</td>
+</tr>
+<tr>
+<td>The target was <strong>renamed</strong> (same slug, new label)</td>
+<td>The row takes the new label</td>
+</tr>
+<tr>
+<td>The target was <strong>deleted</strong>, or moved to another slug with no redirect</td>
+<td>The mapping stays. A <code>remap</code> proposal lists the upstream's entries whose labels look like the old one. Approving it with <code>--target SLUG</code> points the mapping at that entry, approving it with <code>--drop</code> removes the mapping, and an approval with no choice is refused when suggestions exist (with none, it drops the mapping). In the web UI the Review view shows the choices. Rejecting leaves the mapping as it is, and it is not proposed again</td>
+</tr>
+<tr>
+<td>The target is unchanged</td>
+<td>Nothing</td>
+</tr>
+</tbody>
+</table>
+<p>The same applies to your own registry: when you merge two of your concepts, the
+mappings of the merged one move to the survivor. If the survivor already had an
+<code>exactMatch</code>, the moved row becomes a <code>closeMatch</code> with a comment.</p>
+<p>A mapping to an upstream that is no longer in <code>[[upstreams]]</code> is ignored by
+every read and kept in its file.</p>
+<h2 id="commands-and-settings">Commands and settings<a class="anchor" href="#commands-and-settings" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mappings suggest [UPSTREAM] [--plan] [--budget-usd X] [--again] [--user EMAIL]</code></td>
+<td>Lexical matches and model proposals, as above</td>
+</tr>
+<tr>
+<td><code>mappings list [UPSTREAM] [--subject SLUG]</code></td>
+<td>Every mapping with its predicate in words, and a note when its target is missing</td>
+</tr>
+<tr>
+<td><code>mappings export [UPSTREAM] [--sssom] [--out FILE]</code></td>
+<td>SSSOM TSV</td>
+</tr>
+<tr>
+<td><code>mappings reconcile [UPSTREAM]</code></td>
+<td>Follow redirects and file <code>remap</code> proposals, as above</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>[mappings]</code> keys are in <a href="configuration.html#mappings">configuration.md</a>.</p>
+    
+  </article>
+  <nav class="pager"><a href="federation.html"><span>previous</span>Subscriptions</a><a href="ideation.html" style="text-align:right"><span>next</span>Ideation</a></nav>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The MCP server#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html" aria-current="page"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>MCP server</b><span>docs/mcp.md</span></div>
+    <h1 id="the-mcp-server">The MCP server<a class="anchor" href="#the-mcp-server" title="Permanent link">#</a></h1>
+<p><code>acadus-kb serve mcp</code> runs a Model Context Protocol server over one
+knowledge base, on stdio or over HTTP. Every tool is a thin wrapper around
+the same library the CLI uses, so an agent and a person see the same answers.
+The tools are defined once, in a registry that the Ask harness
+(<a href="web-ui.html#ask">web-ui.md</a>) also reads, so a question asked in the web UI
+and a question an agent asks over MCP call the same code. The server writes
+only through two narrow tools: <code>mark</code> and <code>propose</code>.</p>
+<h2 id="connecting-a-client">Connecting a client<a class="anchor" href="#connecting-a-client" title="Permanent link">#</a></h2>
+<p>The fastest way for Claude Code and Codex is <code>acadus-kb agent install</code>,
+which also installs the skill (<a href="agents.html">agents.md</a>). By hand:</p>
+<pre><code class="language-sh"># Claude Code
+claude mcp add --scope user acadus-kb -- acadus-kb --kb ~/research/my-kb serve mcp
+
+# Codex
+codex mcp add acadus-kb -- acadus-kb --kb ~/research/my-kb serve mcp
+
+# A knowledge base running in a container
+claude mcp add --scope user acadus-kb -- docker exec -i my-kb acadus-kb --kb /kb serve mcp
+</code></pre>
+<p>For any other client, the server entry is the command
+<code>acadus-kb --kb /path/to/my-kb serve mcp</code> with no arguments of its own. Give
+each knowledge base its own server name to attach more than one.</p>
+<h2 id="read-only-mode">Read-only mode<a class="anchor" href="#read-only-mode" title="Permanent link">#</a></h2>
+<p><code>serve mcp --read-only</code> offers an agent the knowledge base to read and nothing
+to change it with. The server lists and accepts only the tools whose registry
+entry has <code>writes</code> false and that do not call a model; every other tool is not
+listed, and a call to one by name is refused as an unknown tool. The same
+holds over HTTP (<code>serve mcp --http --read-only</code>), and the <code>INSTRUCTIONS</code> text
+tells the client that the server is read-only.</p>
+<table>
+<thead>
+<tr>
+<th>Tools offered</th>
+<th>Tools left out</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search</code>, <code>get</code>, <code>neighbors</code>, <code>path</code>, <code>challenges</code>, <code>contradictions</code>, <code>timeline</code>, <code>queue</code>, <code>sql</code>; with ideation enabled also <code>ideas</code>, <code>sessions</code>, <code>results</code>, <code>trajectory</code>, <code>transcripts</code>; any read tool an extension adds</td>
+<td><code>mark</code>, <code>propose</code>; with ideation enabled <code>idea_suggest</code>, <code>idea_ground</code>, <code>idea_edit</code>, <code>idea_contribute</code>, <code>session_new</code>, <code>session_say</code>, <code>session_recap</code>, <code>result_record</code>, <code>transcript_extract</code>; any extension tool that writes</td>
+</tr>
+</tbody>
+</table>
+<p><code>session_say</code>, <code>session_recap</code>, and <code>transcript_extract</code> call a model, so they
+are also left out for a reason of their own: a reading agent should not spend
+the owner's model budget. Resources (<code>kb://...</code>) are read-only already and stay.
+<code>mark</code> is left out although a reader may call it on the org server, because it
+changes the reading state. The flag is the one spelling; it does not depend on
+roles, so it works on a local knowledge base, which has none. The org server
+applies its own roles and read-only tokens (<a href="server.html">server.md</a>).
+<code>acadus-kb agent install ... --read-only</code> registers the server with this flag
+(<a href="agents.html">agents.md</a>).</p>
+<h2 id="over-http">Over HTTP<a class="anchor" href="#over-http" title="Permanent link">#</a></h2>
+<p><code>serve mcp --http</code> serves the same tools and resources as streamable HTTP, so
+a client on another machine can reach a knowledge base that lives on this one:</p>
+<pre><code class="language-sh">acadus-kb --kb ~/research/my-kb serve mcp --http --port 8422 --token &quot;$ACADUS_MCP_TOKEN&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--http</code></td>
+<td>Streamable HTTP at <code>http://HOST:PORT/mcp</code> instead of stdio</td>
+</tr>
+<tr>
+<td><code>--host</code></td>
+<td>Bind address, <code>127.0.0.1</code> by default. Binding another address turns off the framework's Host-header allow-list (a defence against DNS rebinding in a browser, which cannot apply to a remote client); the token still guards every request</td>
+</tr>
+<tr>
+<td><code>--port</code></td>
+<td>Default <code>8422</code></td>
+</tr>
+<tr>
+<td><code>--token</code></td>
+<td>The access token. Default: <code>ACADUS_MCP_TOKEN</code>, else a random token that the command prints at start</td>
+</tr>
+</tbody>
+</table>
+<p>Every HTTP request must carry the token, as <code>Authorization: Bearer &lt;token&gt;</code> or
+<code>X-Acadus-Token: &lt;token&gt;</code>; anything else gets a 401. The token is the only
+guard, and it applies on loopback too. The comparison is constant-time. The
+transport is plain HTTP, so on a network you do not control, put the port
+behind a TLS reverse proxy. The server shows the user named by <code>--user</code> their
+own reading state in a shared knowledge base, as on stdio. Register it in
+Claude Code with:</p>
+<pre><code class="language-sh">claude mcp add --transport http acadus-kb http://host:8422/mcp --header &quot;Authorization: Bearer $ACADUS_MCP_TOKEN&quot;
+</code></pre>
+<p>Each tool carries a minimum role (<code>reader</code> for the read tools and <code>mark</code>,
+<code>contributor</code> for <code>propose</code>). A local server has no roles and offers every
+tool; the org server offers only the tools the caller's role may call.</p>
+<h2 id="on-the-org-server">On the org server<a class="anchor" href="#on-the-org-server" title="Permanent link">#</a></h2>
+<p>Each knowledge base hosted on an org server (<a href="server.html#mcp">server.md</a>) has
+an MCP endpoint at <code>https://&lt;server&gt;/kb/&lt;slug&gt;/mcp</code>, streamable HTTP, with a
+personal access token from the server's "My tokens" page as the bearer
+token:</p>
+<pre><code class="language-sh">claude mcp add --transport http acadus-hax https://kb.example.org/kb/hax/mcp \
+  --header &quot;Authorization: Bearer $ACADUS_PAT&quot;
+</code></pre>
+<pre><code class="language-toml"># Codex, ~/.codex/config.toml
+[mcp_servers.acadus-hax]
+url = &quot;https://kb.example.org/kb/hax/mcp&quot;
+bearer_token_env_var = &quot;ACADUS_PAT&quot;
+</code></pre>
+<p>The tools are the same, filtered by your role on that knowledge base, and a
+read-only token gets no write tools. They act as you: <code>get</code>, <code>queue</code>, and
+<code>mark</code> use your own reading state and notes, and <code>propose</code> files the
+proposal under your email. The <code>kb://</code> resources are the same files, and a
+path that leaves the record folders is refused. A knowledge base you cannot
+read, or one a KB-scoped token does not cover, answers 404. Only a bearer
+token works here, never a browser session.</p>
+<p>A tool call that fails for a reason a person can act on (an unknown id, a
+status that is not one of the four, SQL that is not a <code>SELECT</code>) returns that
+message with the error, so a client can show it or correct the call. The
+server's folder paths are replaced by <code>&lt;knowledge base&gt;</code>, and a call refused
+because a job holds the knowledge base says only that a job or another change
+is writing to it. Any other failure, a bug or an unreachable dependency,
+returns <code>Error executing tool &lt;name&gt;</code> and nothing else: no path, stack trace,
+or setting. The server logs the details. A local <code>serve mcp</code> keeps the
+generic reply for every failure.</p>
+<h2 id="tools">Tools<a class="anchor" href="#tools" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Arguments</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search</code></td>
+<td><code>query</code>, <code>kind</code>, <code>limit</code>, <code>layer</code></td>
+<td>Finding papers, concepts, challenges, claims, and full-text passages. Lexical (FTS5) with registry aliases expanded</td>
+</tr>
+<tr>
+<td><code>get</code></td>
+<td><code>id</code>, <code>layer</code></td>
+<td>The full record: frontmatter, rendered sections, and the human-owned notes. With <a href="vocabulary.html">vocabulary mappings</a>, a concept or challenge also has <code>mappings</code>. In a shared knowledge base the frontmatter carries the server's user's <code>reading</code> block and <code>personal_notes</code> holds their notes; <code>sections.Notes</code> is the team's</td>
+</tr>
+<tr>
+<td><code>neighbors</code></td>
+<td><code>id</code>, <code>relation</code>, <code>direction</code>, <code>depth</code>, <code>layer</code></td>
+<td>Typed traversal with the quote behind each edge. With mappings to a selected upstream, a hop may cross into it</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td><code>a</code>, <code>b</code>, <code>max_depth</code>, <code>layer</code></td>
+<td>The shortest connection between two nodes, across layers through mappings when there are any</td>
+</tr>
+<tr>
+<td><code>challenges</code></td>
+<td><code>status</code>, <code>about</code>, <code>layer</code></td>
+<td>Open problems in an area, with counts and the latest movement</td>
+</tr>
+<tr>
+<td><code>contradictions</code></td>
+<td><code>about</code>, <code>layer</code></td>
+<td>Claim pairs that contradict each other, with both quotes</td>
+</tr>
+<tr>
+<td><code>timeline</code></td>
+<td><code>slug</code>, <code>layer</code></td>
+<td>How a concept or challenge developed, paper by paper</td>
+</tr>
+<tr>
+<td><code>queue</code></td>
+<td><code>n</code>, <code>layer</code></td>
+<td>What to read next, with reasons (ranked for the server's user in a shared knowledge base)</td>
+</tr>
+<tr>
+<td><code>sql</code></td>
+<td><code>query</code>, <code>layer</code></td>
+<td>Read-only SQL against the index, capped at 200 rows (<a href="queries.html">queries.md</a>)</td>
+</tr>
+<tr>
+<td><code>mark</code></td>
+<td><code>paper_id</code>, <code>status</code>, <code>layer</code></td>
+<td>Setting a reading status. In a shared knowledge base it sets the status of the user the server was started for (<code>serve mcp --user EMAIL</code>) and fails without one</td>
+</tr>
+<tr>
+<td><code>propose</code></td>
+<td><code>kind</code>, <code>patch</code>, <code>rationale</code>, <code>evidence</code></td>
+<td>Filing a proposal for the user to review; nothing is applied</td>
+</tr>
+</tbody>
+</table>
+<p>The skill's <a href="https://github.com/JetBrains-Research/acadus-kb/blob/main/skills/acadus-kb/references/tools.md">tool reference</a> lists
+every result shape and every proposal patch.</p>
+<h3 id="the-layer-argument">The <code>layer</code> argument<a class="anchor" href="#the-layer-argument" title="Permanent link">#</a></h3>
+<p>A knowledge base that subscribes to upstreams (<a href="federation.html">federation.md</a>)
+offers a <code>layer</code> argument on every tool above except <code>propose</code>: <code>local</code>, an
+upstream's name, a comma list, or <code>all</code>. With none, a call reads every layer,
+unless the server was started with <code>serve mcp --layer LAYER</code> (the Ask harness
+sets the same default for a question), in which case that selection applies.
+Each row of a result carries the <code>layer</code> it came from, a paper that is in
+several layers is shown once with <code>also_in</code>, and the result lists the <code>layers</code>
+it drew on and any <code>warnings</code> (an upstream that was never pulled, or one whose
+access was lost). <code>sql</code> attaches the mirrors as <code>up_&lt;name&gt;</code>, <code>mark</code> can mark an
+upstream's paper (the state goes to your overlay), and <code>get</code> returns it with
+your reading block and notes. The argument is advertised only when the
+knowledge base has upstreams: without them the tool list and every output are
+the ones in this table without <code>layer</code>.</p>
+<h2 id="resources">Resources<a class="anchor" href="#resources" title="Permanent link">#</a></h2>
+<p>The resources are this knowledge base's own files; an upstream's records are
+read through the tools and their <code>layer</code> argument.</p>
+<p>Every record is a resource at <code>kb://&lt;path&gt;</code>: <code>kb://papers/&lt;id&gt;.md</code>,
+<code>kb://concepts/&lt;slug&gt;.md</code>, <code>kb://challenges/&lt;slug&gt;.md</code>, <code>kb://briefs/&lt;date&gt;.md</code>,
+and the registry files at <code>kb://registry/concepts.json</code>, <code>challenges.json</code>,
+and <code>pending.json</code>. A template resource <code>kb://{+path}</code> reads any of them.</p>
+<h2 id="ids-and-citations">Ids and citations<a class="anchor" href="#ids-and-citations" title="Permanent link">#</a></h2>
+<p>Papers have ids like <code>pan2024losttranslation-crf7kd</code>, concepts and
+challenges have slugs, and claims are <code>&lt;paper_id&gt;#c&lt;N&gt;</code>. Claim ids are stable
+across re-extraction, so an answer that cites <code>[[pan2024losttranslation-crf7kd#c3]]</code>
+keeps pointing at the same claim. The web UI and Obsidian both resolve these
+wikilinks.</p>
+<h2 id="semantic-search">Semantic search<a class="anchor" href="#semantic-search" title="Permanent link">#</a></h2>
+<p>acadus-kb has no embeddings. Attach
+<a href="https://github.com/54yyyu/zotero-mcp">zotero-mcp</a> next to it for semantic
+search over the PDFs themselves: each paper's <code>source_ids.zotero</code> is its
+item key there, so an agent can move between the two.</p>
+<h2 id="concurrency">Concurrency<a class="anchor" href="#concurrency" title="Permanent link">#</a></h2>
+<p>Before each read the server brings the index up to date with the files,
+and it takes the writer lock only for <code>mark</code> and <code>propose</code>. It can run while
+a sync runs; reads then see the index as it was before the sync, and the
+sync brings it up to date when it finishes. Inside Docker, run the server with <code>docker exec</code> in the container
+that also runs the sync, not as a second process on the host against the
+same folder: SQLite locking does not hold across Docker Desktop's file
+sharing.</p>
+    
+  </article>
+  <nav class="pager"><a href="ideation.html"><span>previous</span>Ideation</a><a href="agents.html" style="text-align:right"><span>next</span>Agents</a></nav>
+</main>
+</div>
+</body>
+</html>

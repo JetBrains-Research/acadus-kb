@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deployment#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html" aria-current="page"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Deployment</b><span>docs/deployment.md</span></div>
+    <h1 id="deployment">Deployment<a class="anchor" href="#deployment" title="Permanent link">#</a></h1>
+<p>A knowledge base is a folder, so deploying acadus-kb means deciding where
+that folder lives, which process writes to it, and how people and agents
+reach it. There are three common setups for one knowledge base. The org
+server (<a href="server.html">server.md</a>), which hosts many knowledge bases behind one
+login, has its own sections at the end: <a href="#local-org-server-with-docker-compose">Local org server with Docker
+Compose</a> and <a href="#org-server-on-kubernetes">Org server on
+Kubernetes</a>.</p>
+<h2 id="on-your-machine">On your machine<a class="anchor" href="#on-your-machine" title="Permanent link">#</a></h2>
+<p>Install acadus-kb, then run what you need against the folder:</p>
+<pre><code class="language-sh">acadus-kb serve web --open                 # the web UI, until you stop it
+acadus-kb agent install claude             # agents start their own MCP server when they need it
+</code></pre>
+<p>Nothing else is required. Zotero's local mode reads <code>~/Zotero</code> directly.
+To keep the web UI running in the background on macOS, wrap the command in
+a launchd agent, or use the container below.</p>
+<h2 id="in-a-container">In a container<a class="anchor" href="#in-a-container" title="Permanent link">#</a></h2>
+<p><code>docker/Dockerfile</code> has two targets. The default, <code>local</code>, is the image
+described here: acadus-kb and a pinned Claude Code CLI, running as root. The
+<code>server</code> target (<code>--target server</code>) is the org server's image: a non-root
+user, the <code>server</code> and <code>sdk</code> extras, and no Node.js or Claude CLI. Both
+install the <code>server</code> extra, so <code>acadus-kb server ...</code> works in either. For the
+<code>local</code> target, the build argument <code>WITH_CLAUDE_CLI</code> (default <code>1</code>) controls the CLI:
+<code>--build-arg WITH_CLAUDE_CLI=0</code> leaves out Node.js and the CLI, which a
+knowledge base that uses the <code>openai-compatible</code> provider does not need.
+The knowledge base is a volume at <code>/kb</code>; the container runs the web UI on
+port 8421, and every other command runs through <code>docker exec</code>.</p>
+<pre><code class="language-sh">docker build -f docker/Dockerfile -t acadus-kb:local .
+# without the Claude CLI (for provider.kind = &quot;openai-compatible&quot;):
+# docker build -f docker/Dockerfile --build-arg WITH_CLAUDE_CLI=0 -t acadus-kb:local .
+cp docker-compose.example.yml ~/research/my-kb/docker-compose.yml   # then edit the paths
+cd ~/research/my-kb
+docker compose up -d --build
+</code></pre>
+<p>Put a <code>.env</code> next to the compose file (and keep it out of git; <code>init</code>
+already ignores it):</p>
+<pre><code class="language-sh">ACADUS_WEB_TOKEN=&lt;a long random string&gt;
+ANTHROPIC_API_KEY=&lt;your key&gt;
+# ANTHROPIC_BASE_URL=http://host.docker.internal:&lt;port&gt;   # a gateway running on the host
+</code></pre>
+<p>With an API key set, model calls run with <code>claude --bare</code>, so nothing from
+a Claude Code login is needed inside the container. For <code>openai-compatible</code>,
+put the variable that <code>provider.api_key_env</code> names in the same <code>.env</code>. An empty <code>/kb</code> is
+initialized on first start, named by <code>ACADUS_KB_NAME</code>.</p>
+<p>Then:</p>
+<pre><code class="language-sh">open &quot;http://127.0.0.1:8421/?token=$ACADUS_WEB_TOKEN&quot;                 # once per browser
+docker exec my-kb acadus-kb --kb /kb sync                            # any command
+acadus-kb agent install claude --docker my-kb                        # agents use docker exec -i
+</code></pre>
+<p>Two rules for containers:</p>
+<ul>
+<li><strong>One writer.</strong> Once the container is up, run commands through
+  <code>docker exec</code>, not as a host process on the same folder. SQLite locking
+  does not hold across Docker Desktop's file sharing, and the writer lock is
+  a file whose process the other side cannot see.</li>
+<li><strong>Zotero read-only.</strong> Mount <code>~/Zotero</code> at <code>/root/Zotero:ro</code> to keep the
+  Zotero source working; acadus-kb only ever reads it.</li>
+</ul>
+<h2 id="on-a-team-server">On a team server<a class="anchor" href="#on-a-team-server" title="Permanent link">#</a></h2>
+<p>For a knowledge base a group shares:</p>
+<ol>
+<li>Make the knowledge base a git repository on GitHub (it already is one).</li>
+<li>Run the container on a server, with the repository checked out as <code>/kb</code>
+   and <code>team.mode = "pr"</code>: each sync then pushes a branch and opens a pull
+   request (with the <code>gh</code> CLI), so the group reviews what a sync changed
+   before it reaches <code>main</code>.</li>
+<li>Publish the web UI through a TLS reverse proxy on the server, and keep
+   the container's port on loopback:</li>
+</ol>
+<p><code>kb.example.org {
+       reverse_proxy 127.0.0.1:8421 {
+           header_up Host 127.0.0.1:8421
+       }
+   }</code></p>
+<p>The <code>Host</code> rewrite matters: the server answers only requests addressed to
+   a loopback host. Give each person the token, or add single sign-on in the
+   proxy.
+4. Agents on laptops reach the MCP server over ssh:</p>
+<p><code>sh
+   claude mcp add team-kb -- ssh kb-server docker exec -i team-kb acadus-kb --kb /kb serve mcp</code></p>
+<p>Everyone who should edit notes or decide proposals can do so in the web UI,
+or in a clone of the repository through pull requests.</p>
+<h2 id="local-org-server-with-docker-compose">Local org server with Docker Compose<a class="anchor" href="#local-org-server-with-docker-compose" title="Permanent link">#</a></h2>
+<p><code>docker-compose.server.yml</code> runs the org server on one machine for trying it
+out and for testing changes: the server in <code>token</code> auth mode, Postgres 17, and
+volumes for the hosted KBs and the database. The server container uses the
+same hardening as the Kubernetes deployment (a read-only root filesystem with a
+<code>tmpfs</code> at <code>/tmp</code>, a non-root user).</p>
+<pre><code class="language-sh">docker compose -f docker-compose.server.yml up -d --build --wait
+</code></pre>
+<p>The server listens on <code>127.0.0.1:8480</code> (<code>ACADUS_SERVER_PORT</code> changes the host
+port). Its credentials are placeholders that work only for local use; set
+<code>ACADUS_SERVER_TOKEN</code>, <code>ACADUS_SESSION_SECRET</code>, and <code>ACADUS_MODEL_KEY</code> in the
+environment or a <code>.env</code> file to use your own. The bootstrap token signs in as
+<code>admin@example.org</code>, an admin. Admin commands run through <code>docker compose exec</code>
+(the image sets <code>ACADUS_SERVER_CONFIG</code>, so no <code>--config</code> is needed):</p>
+<pre><code class="language-sh">acadus() { docker compose -f docker-compose.server.yml exec -T server acadus-kb &quot;$@&quot;; }
+acadus server user add alice@example.org --name Alice
+acadus server group add research
+acadus server group add-member research alice@example.org
+acadus server kb create hax --name &quot;HAX&quot; --owner alice@example.org
+acadus server grant add hax reader --group research
+acadus server token create alice@example.org --name laptop --kb hax --expires-days 30
+curl -H &quot;Authorization: Bearer acadus_pat_...&quot; http://127.0.0.1:8480/kb/hax/api/info
+</code></pre>
+<p>Open <code>http://127.0.0.1:8480/auth/login</code> in a browser and paste the bootstrap
+token to get a session. <code>docker compose -f docker-compose.server.yml down -v</code>
+stops everything and deletes the volumes.</p>
+<p>The compose setup's own files are in <code>deploy/compose/</code>: <code>server.toml</code> (token
+mode), <code>server-header.toml</code>, <code>fake_proxy.py</code>, and <code>initdb.sql</code> (which creates the
+header profile's database).</p>
+<h3 id="the-header-profile">The header profile<a class="anchor" href="#the-header-profile" title="Permanent link">#</a></h3>
+<pre><code class="language-sh">docker compose -f docker-compose.server.yml --profile header up -d --build --wait
+curl http://127.0.0.1:8481/api/me                                   # alice@example.org
+curl -H 'X-Fake-User: bob@example.org' http://127.0.0.1:8481/api/me  # bob@example.org
+</code></pre>
+<p>The <code>header</code> profile adds a second server in <code>header</code> auth mode with its own
+database and volume, and <code>deploy/compose/fake_proxy.py</code>, which stands in for an
+authenticating proxy on <code>127.0.0.1:8481</code>. It removes any identity and proxy
+secret headers a client sent, then sets <code>X-Auth-Request-Email</code> (alice by
+default; <code>FAKE_PROXY_EMAIL</code> changes it, and an <code>X-Fake-User</code> request header
+overrides it per request) and <code>X-Acadus-Proxy-Secret</code>. The server container
+itself is not published, so a request that skips the proxy cannot claim an
+identity. The proxy signs nobody in and exists only for this test setup.</p>
+<h3 id="the-smoke-test">The smoke test<a class="anchor" href="#the-smoke-test" title="Permanent link">#</a></h3>
+<p><code>deploy/smoke.sh</code> repeats the whole check: it starts the stack, creates a user,
+a group, a KB, a grant, and a token with the admin CLI, fetches <code>/healthz</code>, the
+KB's page, and its snapshot (including the <code>304</code> for an unchanged ETag) with
+curl, takes a backup, restarts the server to confirm the data persists, runs the
+header profile (identity through the fake proxy, and a forged header refused),
+and removes everything.</p>
+<pre><code class="language-sh">deploy/smoke.sh                 # the full run
+deploy/smoke.sh --no-header     # token mode only
+deploy/smoke.sh --keep          # leave the stack running afterwards
+</code></pre>
+<p>It needs Docker with the compose plugin, curl, tar, and python3. It picks free
+host ports, so it can run beside other containers; <code>SMOKE_PROJECT</code> names the
+compose project.</p>
+<h2 id="org-server-on-kubernetes">Org server on Kubernetes<a class="anchor" href="#org-server-on-kubernetes" title="Permanent link">#</a></h2>
+<p><code>deploy/k8s/</code> holds kustomize manifests for the org server in the <code>hax</code>
+namespace of the JetBrains Research cluster. They render with
+<code>kubectl kustomize</code> and apply with <code>kubectl apply -k</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>deploy/k8s/base/</code></td>
+<td>The Deployment (one replica, <code>Recreate</code>), Service, PVC, ServiceAccount, NetworkPolicy, and a ConfigMap holding <code>server.toml</code>. No Secret, no ingress</td>
+</tr>
+<tr>
+<td><code>deploy/k8s/components/ingress/</code></td>
+<td>An Ingress of class <code>internal-nginx</code> with TLS</td>
+</tr>
+<tr>
+<td><code>deploy/k8s/components/gateway/</code></td>
+<td>A Gateway API <code>HTTPRoute</code></td>
+</tr>
+<tr>
+<td><code>deploy/k8s/components/postgres/</code></td>
+<td>A single-instance Postgres StatefulSet with its own volume, a Service, and a NetworkPolicy</td>
+</tr>
+<tr>
+<td><code>deploy/k8s/overlays/ingress/</code>, <code>gateway/</code>, <code>postgres/</code></td>
+<td>The base with one component each, each renderable on its own</td>
+</tr>
+<tr>
+<td><code>deploy/k8s/overlays/hax/</code></td>
+<td>The base with the ingress and postgres components, a placeholder host, and its own <code>server.toml</code>: the starting point for the hax namespace</td>
+</tr>
+<tr>
+<td><code>deploy/k8s/overlays/secrets-template/</code></td>
+<td>Two Secrets with placeholder values, for tools that start from a manifest. No other overlay includes it</td>
+</tr>
+<tr>
+<td><code>deploy/k8s/check.py</code></td>
+<td>What CI runs: renders every kustomization, parses the YAML, checks the Deployment's hardening, and loads each <code>server.toml</code> with the server's own loader</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-sh">kubectl kustomize deploy/k8s/overlays/hax        # render
+python deploy/k8s/check.py                       # render everything and check it
+</code></pre>
+<h3 id="what-the-deployment-does">What the deployment does<a class="anchor" href="#what-the-deployment-does" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>One pod.</strong> Hosted KBs are git repositories on a ReadWriteOnce volume, and
+  one process owns each KB's writer lock, so the Deployment runs one replica
+  with the <code>Recreate</code> strategy. An update stops the old pod before it starts the
+  new one, which means a short outage per release.</li>
+<li><strong>Own login.</strong> The server runs <code>auth.mode = "oidc"</code> against Google, with
+  <code>allowed_domains = ["jetbrains.com"]</code> and the <code>hd</code> claim check. Neither the
+  Ingress nor the HTTPRoute authenticates anything, so personal access tokens
+  from the CLI, MCP clients, and the plugin reach the server directly.</li>
+<li><strong>Hardening.</strong> The pod runs as user 10001 with a read-only root filesystem, no
+  Linux capabilities, the runtime default seccomp profile, and no Kubernetes API
+  token. Writable paths are the data volume (<code>/data</code>: KB folders, job logs,
+  snapshot tarballs) and an <code>emptyDir</code> at <code>/tmp</code> (<code>HOME</code> and <code>TMPDIR</code> point
+  there).</li>
+<li><strong>Probes.</strong> The startup and readiness probes use <code>/healthz</code>, which also checks
+  the database. The liveness probe uses <code>/livez</code>, which answers from the process
+  alone, so a database outage makes the pod unready without restarting it.</li>
+<li><strong>Shutdown.</strong> The grace period is 60 seconds. On SIGTERM the server stops its
+  job processes, waits up to 10 seconds for each job's thread, and marks jobs
+  that were still running as <code>interrupted</code> (<a href="server.html#jobs">Jobs</a>). A job the
+  process did not get to mark is marked at the next start.</li>
+<li><strong>Resources.</strong> The pod requests 250m CPU and 512 MiB, and is limited to 2 CPUs
+  and 2 GiB. Jobs run as subprocesses inside the pod, so job memory counts
+  against the limit. Adjust both in an overlay patch after watching real jobs.</li>
+<li><strong>Network.</strong> The NetworkPolicy admits traffic to port 8480 only from the
+  ingress controller's (or gateway's) namespace, and allows egress to DNS in
+  <code>kube-system</code>, to Postgres on port 5432 (pods in the namespace and the
+  <code>10.0.0.0/8</code> range), and to any address on port 443 (Google sign-in, the model
+  endpoint, GitHub). Replace the CIDR with your database's address when you use
+  a managed instance.</li>
+</ul>
+<h3 id="prerequisites">Prerequisites<a class="anchor" href="#prerequisites" title="Permanent link">#</a></h3>
+<ul>
+<li>The <code>hax</code> namespace, created by the platform team, and <code>kubectl</code> access to
+  it. The manifests never create the namespace.</li>
+<li>A container registry the cluster can pull from, and an image built from this
+  repository (below).</li>
+<li>A DNS name for the server, and a TLS certificate for it (below).</li>
+<li>A Google Cloud project for the OAuth client (the manual step below).</li>
+<li>A model endpoint and key for server-run jobs and Ask. <code>[provider]</code> in
+  <code>server.toml</code> uses <code>anthropic-sdk</code> with the base URL from
+  <code>$ACADUS_MODEL_BASE_URL</code> and the key from <code>$ACADUS_MODEL_KEY</code>; set
+  <code>provider.kind = "openai-compatible"</code> for an OpenAI-compatible gateway
+  (<a href="server.html#servertoml">server.md</a>).</li>
+<li>Optionally, a GitHub token that can push to the repositories KBs export to.
+  <code>export.allowed_remote_prefixes</code> is <code>["https://github.com/JetBrains-Research/"]</code>.</li>
+<li>Optionally, a managed Postgres. Without one, use the postgres component.</li>
+</ul>
+<h3 id="which-exposure-applies-is-the-platform-teams-decision">Which exposure applies is the platform team's decision<a class="anchor" href="#which-exposure-applies-is-the-platform-teams-decision" title="Permanent link">#</a></h3>
+<p>ingress-nginx was retired in March 2026, and JetBrains SRE's guidance for new
+services is to use Istio or Gateway API for authentication at the edge, or to
+authenticate in the application. This server authenticates in the application,
+so it needs only a route. Two are provided, and the platform team decides which
+one applies to the <code>hax</code> namespace:</p>
+<ul>
+<li><strong><code>components/ingress</code></strong>: an Ingress with <code>ingressClassName: internal-nginx</code>
+  (reachable from the office and VPN), the <code>cert-manager.io/cluster-issuer:
+  letsencrypt-prod</code> annotation, and a TLS secret named
+  <code>&lt;app&gt;-&lt;domain with dashes&gt;-tls</code> (for <code>acadus-kb.example.org</code>:
+  <code>acadus-kb-example-org-tls</code>). An internal host can be certified only by a
+  <code>dns01</code> challenge, so the platform team provides an Issuer in the namespace or
+  a CNAME for <code>_acme-challenge</code>. A second Ingress on the same host needs a
+  different <code>metadata.name</code>. The annotations lengthen the proxy timeouts to 30
+  minutes (Ask answers and job logs stream) and allow 80 MB bodies (uploads).
+  Do not add <code>oauth2-proxy-jb</code> annotations: the annotation route is deprecated,
+  and a proxy in front of the whole host would block token access from the CLI
+  and the plugin.</li>
+<li><strong><code>components/gateway</code></strong>: an <code>HTTPRoute</code> attached to an existing Gateway
+  through <code>parentRefs</code> (the file names <code>gateway</code> in <code>istio-system</code> as a
+  placeholder), with a 30 minute request timeout. The Gateway, its listener, and
+  its certificate belong to the platform team, and its <code>allowedRoutes</code> must admit
+  routes from <code>hax</code>.</li>
+</ul>
+<p>In both cases the NetworkPolicy needs the namespace the controller runs in
+(<code>ingress-nginx</code> and <code>istio-system</code> are the placeholders). The <code>hax</code> overlay
+includes the ingress component; to use the gateway, swap the commented line in
+<code>deploy/k8s/overlays/hax/kustomization.yaml</code>. Its patches for the other
+component match nothing and are skipped.</p>
+<h3 id="step-1-build-and-push-the-image">Step 1: Build and push the image<a class="anchor" href="#step-1-build-and-push-the-image" title="Permanent link">#</a></h3>
+<pre><code class="language-sh">docker build -f docker/Dockerfile --target server -t &lt;registry&gt;/hax/acadus-kb:2.1.0 .
+docker push &lt;registry&gt;/hax/acadus-kb:2.1.0
+</code></pre>
+<p>Set <code>&lt;registry&gt;/hax/acadus-kb</code> and the tag in the <code>images:</code> entry of
+<code>deploy/k8s/overlays/hax/kustomization.yaml</code>. The image has no Claude CLI and no
+Node.js.</p>
+<h3 id="step-2-the-one-manual-step-a-google-oauth-client">Step 2: The one manual step, a Google OAuth client<a class="anchor" href="#step-2-the-one-manual-step-a-google-oauth-client" title="Permanent link">#</a></h3>
+<p>The server needs an OAuth client in a Google Cloud project whose consent screen
+is Internal, which limits sign-in to accounts in the JetBrains Google
+organization. Nothing in the repository can create it. In the Google Cloud
+console:</p>
+<ol>
+<li>Create a project for the server, in the JetBrains organization (ask the
+   platform team where it belongs).</li>
+<li>Under "APIs &amp; Services", "OAuth consent screen", choose the user type
+   <strong>Internal</strong>. The scopes are <code>openid</code>, <code>email</code>, and <code>profile</code>.</li>
+<li>Under "Credentials", create an OAuth client ID of type <strong>Web application</strong>.</li>
+<li>Add <code>https://&lt;host&gt;/auth/callback</code> as an authorized redirect URI, with the
+   host you chose. The path is <code>auth.oidc.redirect_path</code>, and the server builds
+   the redirect URI from <code>server.public_base_url</code>, so the two must agree.</li>
+<li>Copy the client ID into <code>auth.oidc.client_id</code> in
+   <code>deploy/k8s/overlays/hax/server.toml</code>, and keep the client secret for the next
+   step.</li>
+</ol>
+<h3 id="step-3-edit-the-hax-overlay">Step 3: Edit the hax overlay<a class="anchor" href="#step-3-edit-the-hax-overlay" title="Permanent link">#</a></h3>
+<p>In <code>deploy/k8s/overlays/hax/</code>:</p>
+<ul>
+<li><code>server.toml</code>: <code>public_base_url</code> (the real host), <code>auth.oidc.client_id</code>, and
+  <code>server.admins</code> (the first admin's email).</li>
+<li><code>kustomization.yaml</code>: the host in the Ingress patch (and in the HTTPRoute patch
+  if you use the gateway), the TLS secret name that follows from it, the
+  controller namespace, and the image.</li>
+</ul>
+<p>Replace the <code>acadus-kb.hax.example.org</code> placeholder in both files; a search for
+<code>example.org</code> finds every spot. Set the PVC's size and storage class in
+<code>deploy/k8s/base/pvc.yaml</code> or with the commented patch.</p>
+<h3 id="step-4-create-the-secrets">Step 4: Create the secrets<a class="anchor" href="#step-4-create-the-secrets" title="Permanent link">#</a></h3>
+<p>The Deployment reads six environment variables from the Secret
+<code>acadus-kb-secrets</code>. Create it with real values; the placeholders below are
+for you to replace.</p>
+<pre><code class="language-sh">kubectl -n hax create secret generic acadus-kb-secrets \
+  --from-literal=ACADUS_OIDC_CLIENT_SECRET='&lt;oauth client secret&gt;' \
+  --from-literal=ACADUS_SESSION_SECRET=&quot;$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')&quot; \
+  --from-literal=ACADUS_MODEL_KEY='&lt;model api key&gt;' \
+  --from-literal=ACADUS_MODEL_BASE_URL='https://&lt;model gateway&gt;' \
+  --from-literal=ACADUS_EXPORT_TOKEN='&lt;github token&gt;' \
+  --from-literal=ACADUS_DATABASE_URL='postgresql://acadus:&lt;password&gt;@acadus-kb-postgres:5432/acadus'
+# only with the postgres component, the same password:
+kubectl -n hax create secret generic acadus-kb-postgres --from-literal=password='&lt;password&gt;'
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACADUS_OIDC_CLIENT_SECRET</code></td>
+<td>The OAuth client secret from step 2</td>
+</tr>
+<tr>
+<td><code>ACADUS_SESSION_SECRET</code></td>
+<td>The key that signs browser cookies, at least 16 characters. Changing it signs everyone out</td>
+</tr>
+<tr>
+<td><code>ACADUS_MODEL_KEY</code></td>
+<td>The server's model key. Server-run jobs and Ask bill it</td>
+</tr>
+<tr>
+<td><code>ACADUS_MODEL_BASE_URL</code></td>
+<td>The model endpoint, named by <code>provider.base_url_env</code>. To use the default Anthropic endpoint, delete <code>base_url_env</code> from <code>server.toml</code> and leave this out</td>
+</tr>
+<tr>
+<td><code>ACADUS_EXPORT_TOKEN</code></td>
+<td>A token sent as basic auth to HTTPS export remotes. Optional when no KB exports</td>
+</tr>
+<tr>
+<td><code>ACADUS_DATABASE_URL</code></td>
+<td>The control-plane database URL. <code>postgresql://</code> URLs use psycopg 3. Use a password without URL-special characters, or percent-encode it</td>
+</tr>
+</tbody>
+</table>
+<p>For the job database role (<a href="server.html#a-database-role-for-jobs">server.md</a>), add
+<code>ACADUS_JOB_DATABASE_URL</code> to the Secret and set <code>job_database_url_env</code> in
+<code>server.toml</code>. <code>overlays/secrets-template</code> renders the same Secrets as a
+manifest with placeholders, for tools that start from one; keep a copy with real
+values out of version control.</p>
+<h3 id="step-5-apply">Step 5: Apply<a class="anchor" href="#step-5-apply" title="Permanent link">#</a></h3>
+<pre><code class="language-sh">kubectl kustomize deploy/k8s/overlays/hax | less      # read what will be applied
+kubectl apply -k deploy/k8s/overlays/hax
+kubectl -n hax rollout status deploy/acadus-kb
+kubectl -n hax logs deploy/acadus-kb
+</code></pre>
+<p>The first start creates the schema (migrations run at every start). The log
+shows <code>acadus-kb server (oidc mode) on http://0.0.0.0:8480, public URL ...</code>.
+A pod stuck unready usually means a missing secret key or a database the pod
+cannot reach: <code>kubectl -n hax describe pod</code> and the log say which.</p>
+<h3 id="postgres-options">Postgres options<a class="anchor" href="#postgres-options" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>A managed instance.</strong> Remove <code>../../components/postgres</code> from the overlay,
+  create the database and a role, and put its URL in <code>ACADUS_DATABASE_URL</code>.
+  Narrow the egress CIDR in the NetworkPolicy to the instance. Back it up with
+  the provider's tools, and keep a <code>server backup</code> as well.</li>
+<li><strong>The postgres component.</strong> A one-pod StatefulSet (Postgres 17, 10 GiB volume,
+  non-root, read-only root filesystem) with a headless Service
+  <code>acadus-kb-postgres</code>, reachable only from the server pod. It has no
+  replication or point-in-time recovery. Its backups are <code>server backup</code> and
+  volume snapshots.</li>
+<li><strong>SQLite on the data volume.</strong> Remove <code>database_url_env</code> from <code>server.toml</code>,
+  drop <code>ACADUS_DATABASE_URL</code> from the Secret, and the control plane lives in
+  <code>/data/control.sqlite</code>. This suits a small install; the volume snapshot then
+  covers the database too.</li>
+</ul>
+<h3 id="first-admin">First admin<a class="anchor" href="#first-admin" title="Permanent link">#</a></h3>
+<p><code>server.admins</code> in <code>server.toml</code> lists emails that are admins whatever the
+database says. The first person in that list signs in at
+<code>https://&lt;host&gt;/</code> with their Google account, and then administers the server in
+the browser (Users, Groups, Hosted KBs, Grants, My tokens). The same work runs
+through <code>kubectl exec</code>, which needs no sign-in:</p>
+<pre><code class="language-sh">alias acadus='kubectl -n hax exec deploy/acadus-kb -- acadus-kb'
+acadus server user list
+acadus server group add research
+acadus server kb create hax --name &quot;HAX&quot; --owner first.admin@jetbrains.com
+acadus server grant add hax reader --org
+acadus server token create first.admin@jetbrains.com --name laptop --kb hax --expires-days 30
+</code></pre>
+<p><code>kubectl exec</code> runs inside the pod with its environment, so <code>ACADUS_SERVER_CONFIG</code>
+and the database URL are already set. Everyone else signs in with Google; their
+account appears at first sign-in, and the <code>jetbrains.com</code> domain check and the
+<code>hd</code> claim keep other accounts out.</p>
+<h3 id="upgrading">Upgrading<a class="anchor" href="#upgrading" title="Permanent link">#</a></h3>
+<pre><code class="language-sh">git pull
+docker build -f docker/Dockerfile --target server -t &lt;registry&gt;/hax/acadus-kb:&lt;new tag&gt; .
+docker push &lt;registry&gt;/hax/acadus-kb:&lt;new tag&gt;
+# set the new tag in deploy/k8s/overlays/hax/kustomization.yaml, then
+kubectl apply -k deploy/k8s/overlays/hax
+kubectl -n hax rollout status deploy/acadus-kb
+</code></pre>
+<p>Take a <a href="#backup-and-restore">backup</a> first. A <code>server.toml</code> change produces a new
+ConfigMap name, so the pod restarts with it. Migrations are forward-only and run
+at start, so rolling back to an older image after a release that migrated the
+schema needs a restore of the pre-upgrade backup. <code>Recreate</code> stops the old pod
+before the new one starts, and jobs that were running are marked <code>interrupted</code>
+and not rerun: start them again from the UI.</p>
+<h3 id="backup-and-restore">Backup and restore<a class="anchor" href="#backup-and-restore" title="Permanent link">#</a></h3>
+<p>Three copies cover different failures:</p>
+<ol>
+<li><strong>Volume snapshots of the data PVC</strong> hold the KB folders with their git
+   history, the job logs, and (with SQLite) the database. Take them on a
+   schedule with the platform's snapshot tooling. A <code>VolumeSnapshot</code> of
+   <code>acadus-kb-data</code> needs a <code>VolumeSnapshotClass</code> the platform provides:</li>
+</ol>
+<p><code>yaml
+   apiVersion: snapshot.storage.k8s.io/v1
+   kind: VolumeSnapshot
+   metadata:
+     name: acadus-kb-data-2026-10-16
+     namespace: hax
+   spec:
+     volumeSnapshotClassName: &lt;class&gt;
+     source:
+       persistentVolumeClaimName: acadus-kb-data</code></p>
+<ol>
+<li><strong><code>acadus-kb server backup</code></strong> dumps the control-plane database, which a
+   volume snapshot does not hold when the database is Postgres, together with a
+   manifest of every hosted KB and the git HEAD of its folder.</li>
+<li><strong>Git export</strong> pushes each KB to its GitHub remote after jobs that commit
+   (<a href="server.html#git-export">server.md</a>), so the records survive losing the
+   cluster.</li>
+</ol>
+<pre><code class="language-sh"># `acadus` is the alias from &quot;First admin&quot;
+acadus server backup --out /tmp/backup.tar.gz
+POD=$(kubectl -n hax get pod -l app.kubernetes.io/name=acadus-kb,app.kubernetes.io/component=server -o jsonpath='{.items[0].metadata.name}')
+kubectl -n hax cp &quot;$POD:/tmp/backup.tar.gz&quot; ./acadus-backup-$(date +%F).tar.gz
+</code></pre>
+<p>The archive holds <code>manifest.json</code> and one database dump:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Dump</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLite</td>
+<td><code>control.sqlite</code>, from SQLite's online backup API</td>
+<td>A consistent copy while the server runs</td>
+</tr>
+<tr>
+<td>Postgres with <code>pg_dump</code> on <code>PATH</code></td>
+<td><code>control.sql</code>, from <code>pg_dump</code></td>
+<td>The server image has no <code>pg_dump</code>; use it from a machine that has one, or the JSON form</td>
+</tr>
+<tr>
+<td>Postgres without <code>pg_dump</code>, or when it fails</td>
+<td><code>control.json</code>, a logical export of every table read in one snapshot transaction</td>
+<td>The manifest records why</td>
+</tr>
+<tr>
+<td>Either, with <code>--format json</code></td>
+<td><code>control.json</code></td>
+<td>The form <code>server restore</code> reads, into either database kind</td>
+</tr>
+</tbody>
+</table>
+<p>The dump leaves out browser sessions and sign-in state, so everyone signs in
+once more after a restore. It holds personal reading state, notes, Ask history,
+and token hashes, so store it like the database. The default location,
+<code>&lt;data_dir&gt;/backups/</code>, is on the data volume; copy archives off the cluster.
+Schedule <code>server backup</code> with your own automation (for example a CronJob that
+uses the same image, config, and secrets, and copies the archive off the volume)
+and prune old files.</p>
+<p>To restore after losing the database:</p>
+<ol>
+<li>Restore the data PVC from a snapshot (or recreate it and re-import KBs from
+   the git exports with <code>server kb create SLUG --from-folder PATH</code>).</li>
+<li>Point <code>ACADUS_DATABASE_URL</code> at an empty database, or delete
+   <code>/data/control.sqlite</code> for SQLite, and start the server once, or run
+   <code>acadus-kb server init</code>, so the schema exists.</li>
+<li>Copy the archive into the pod and load it:</li>
+</ol>
+<p><code>sh
+   kubectl -n hax cp ./acadus-backup.tar.gz "$POD:/tmp/restore.tar.gz"
+   acadus server restore /tmp/restore.tar.gz</code></p>
+<p><code>server restore</code> refuses a database that holds rows, loads everything in one
+   transaction (a failure changes nothing), resets Postgres id sequences, and
+   lists each KB folder from the manifest as <code>same</code>, <code>differs</code> (its HEAD is
+   not the one recorded), or <code>missing</code>. A <code>control.sqlite</code> is restored by
+   stopping the server and copying it over <code>/data/control.sqlite</code>, and a
+   <code>control.sql</code> with <code>psql -f</code> into an empty database.</p>
+<h3 id="logs-and-what-to-watch">Logs and what to watch<a class="anchor" href="#logs-and-what-to-watch" title="Permanent link">#</a></h3>
+<pre><code class="language-sh">kubectl -n hax logs deploy/acadus-kb --tail 100 -f
+kubectl -n hax get pods,pvc,ingress          # or: get httproute
+</code></pre>
+<p>The server writes startup lines and warnings to stdout, which the cluster's log
+collection picks up. Each job's output is in <code>/data/jobs/&lt;id&gt;.log</code> and, for
+maintainers, at <code>GET /kb/&lt;slug&gt;/api/jobs/&lt;id&gt;/log</code> (<a href="server.html#jobs">server.md</a>).
+Sign-ins, grants, job starts, failed exports, and every admin action are in the
+audit log (<code>GET /api/admin/audit</code>, or the Audit log page). <code>/healthz</code> is <code>503</code>
+while the database is unreachable.</p>
+<h2 id="the-documentation-site">The documentation site<a class="anchor" href="#the-documentation-site" title="Permanent link">#</a></h2>
+<p>The pages in <code>docs/</code> are also published as a small static site with the
+screenshots, in the web UI's own typography. <code>site/build.py</code> renders them:</p>
+<pre><code class="language-sh">uv pip install markdown
+python site/build.py --out site/_build    # then open site/_build/index.html
+</code></pre>
+<p><code>.github/workflows/docs.yml</code> runs the build on every push to <code>main</code> that
+touches <code>docs/</code>, <code>site/</code>, or the README, and force-pushes the result as a
+single commit to the <code>gh-pages</code> branch. To serve it, set the repository's
+Pages source to "Deploy from a branch", <code>gh-pages</code>, <code>/ (root)</code>. For a
+private repository in an organization on GitHub Enterprise Cloud, set the
+Pages visibility to private, so only members of the organization with
+read access can open it.</p>
+    
+  </article>
+  <nav class="pager"><a href="web-ui.html"><span>previous</span>Web UI</a><a href="server.html" style="text-align:right"><span>next</span>Org server</a></nav>
+</main>
+</div>
+</body>
+</html>

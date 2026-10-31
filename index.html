@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="home">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html" aria-current="page"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Overview</b><span>README.md</span></div>
+    <h1 id="acadus-kb">acadus-kb<a class="anchor" href="#acadus-kb" title="Permanent link">#</a></h1>
+<p>acadus-kb turns the papers you read into a knowledge graph that maintains
+itself: papers, the concepts they touch, the claims they make, the open
+challenges they raise or address, and the typed links among all of these.
+Every extracted link carries a verbatim quote from the paper and the section
+it came from, and code checks each quote against the paper's text before
+anything is stored.</p>
+<p>The knowledge base is a folder of Markdown files you can read, edit, commit,
+and open as an Obsidian vault. You query it from the command line, from a
+local web UI, or from Claude Code, Codex, or any other MCP client.</p>
+<div class="screens"><figure class="wide"><img src="images/today.png" alt="The Today view"><figcaption><b>Today</b>counts, what to read next, what moved, what waits for you</figcaption></figure><figure class=""><img src="images/paper.png" alt="The Paper view"><figcaption><b>Paper</b>the card, claims with their quotes, and every link with its evidence</figcaption></figure><figure class=""><img src="images/traverse.png" alt="The Traverse view"><figcaption><b>Traverse</b>one column per hop, with the quote behind each edge</figcaption></figure><figure class=""><img src="images/source.png" alt="The Source view"><figcaption><b>Source</b>what the text ladder tried, and four ways to heal the paper</figcaption></figure><figure class=""><img src="images/concepts-pending.png" alt="The Concepts view"><figcaption><b>Concepts</b>candidates at the threshold and what blocks each</figcaption></figure><figure class=""><img src="images/challenges.png" alt="The Challenges view"><figcaption><b>Challenges</b>a board with one lane per status</figcaption></figure><figure class=""><img src="images/review.png" alt="The Review view"><figcaption><b>Review</b>proposals with their rationale, evidence, and patch</figcaption></figure><figure class="wide"><img src="images/ask.png" alt="The Ask view"><figcaption><b>Ask</b>answers with numbered citations and the tool trace</figcaption></figure></div>
+<h2 id="how-it-works">How it works<a class="anchor" href="#how-it-works" title="Permanent link">#</a></h2>
+<pre><code>inbox/ (PDFs, .bib)   acadus-kb add (DOIs, arXiv ids, URLs)   Zotero collections
+                │
+                ▼
+intake ─▶ acquire ─▶ card ─▶ resolve ─▶ link ─▶ delta ─▶ synthesize
+                │       ▲
+                │       └── paper cache: a card made once is reused (a folder, or the org server)
+                │   each stage stages its writes; the validation gate decides what lands
+                ▼
+papers/  concepts/  challenges/  registry/  proposals/  briefs/     Markdown, in git
+overlay/                                                           your state on upstream papers
+                │
+                ▼
+.acadus-kb/index.sqlite    .acadus-kb/upstreams/&lt;name&gt;/            derived, rebuildable
+                │                       ▲   mirrors of the knowledge bases you subscribe to
+                │                       └── acadus-kb pull ◀── org server, or a folder
+                │                                              (contribute goes the other way)
+                ├─▶ CLI and read-only SQL
+                ├─▶ MCP server: Claude Code, Codex, any MCP client
+                └─▶ web UI
+</code></pre>
+<ul>
+<li><strong>Files are the source of truth.</strong> One Markdown file per paper, concept,
+  and challenge, with YAML frontmatter. The SQLite index, the text cache, and
+  the reference cache are derived and rebuildable.</li>
+<li><strong>One model call per paper.</strong> The card stage sends the paper's text to
+  Claude (Sonnet 5.5 at high effort by default, through the <code>claude -p</code> CLI)
+  and gets back a
+  structured card: summary, method, limitations as the authors state them,
+  claims, concepts, challenges, and typed mentions of related work. Items
+  whose quote is not in the text are dropped.</li>
+<li><strong>A controlled vocabulary.</strong> Concept and challenge labels are matched to a
+  registry by exact and fuzzy string matching. Unmatched labels wait in
+  <code>registry/pending.json</code> until enough papers name them, then promote into
+  records of their own. A light model call drafts the definition or parent a
+  well-known term is missing, so it does not stall at the threshold.</li>
+<li><strong>Humans decide the judgment calls.</strong> Merges, splits, aliases, duplicate
+  papers, and status changes are filed as proposals that you approve or
+  reject. <code>## Notes</code> on papers and <code>## Discussion</code> on concepts and challenges
+  are yours and never rewritten.</li>
+<li><strong>Incremental and gated.</strong> Every stage is keyed on a hash of its input
+  and of its prompt and schema, so a second sync with nothing new does
+  nothing. Every write is staged and validated before it moves into place.</li>
+<li><strong>Shared knowledge bases.</strong> A knowledge base can subscribe to others, a
+  team's on an org server or a folder on your machine. <code>acadus-kb pull</code> keeps
+  a mirror, and search, the queue, SQL, the web UI, MCP, and Ask read your own
+  records and the upstream's together, each marked with its layer. Your reading
+  state and notes on an upstream's papers stay in your own files, and
+  <code>acadus-kb copy</code> imports a paper using the upstream's card instead of paying
+  for another. See <a href="federation.html">Subscribing</a> and
+  <a href="#teams-and-organizations">Teams and organizations</a> below.</li>
+<li><strong>A paper cache.</strong> A card is reused by every knowledge base that reads the
+  same text, and a near hit (another arXiv version, a journal version of a
+  preprint) is shown for you to confirm. See <a href="paper-cache.html">Paper cache</a>.</li>
+<li><strong>Vocabulary mappings.</strong> Your concepts map to an upstream's with SKOS
+  predicates (same as, close to, broader, narrower, related), suggested by
+  label match and by a light model call, approved by a person, and exportable
+  as SSSOM. See <a href="vocabulary.html">Vocabulary</a>.</li>
+<li><strong>Ideas and results, as an extension.</strong> <code>acadus-kb extensions enable ideation</code>
+  adds ideas with versions and quote-checked grounding in the papers,
+  conversations that draw them out as suggestions you accept or drop, and
+  results that cite the runs of the <a href="https://github.com/JetBrains-Research/acadus">Acadus plugin</a>
+  and <a href="https://github.com/JetBrains-Research/acadus-exp">acadus-exp</a>, with a
+  trajectory per idea. Other packages can add extensions of their own. See
+  <a href="ideation.html">Ideation</a>.</li>
+<li><strong>Your choice of model.</strong> Calls go through the Claude CLI by default.
+  <code>provider.kind = "codex-cli"</code> runs them through the Codex CLI on a ChatGPT
+  plan. <code>provider.kind = "openai-compatible"</code> points them at OpenAI, a LiteLLM
+  proxy, vLLM, or JetBrains Central's OpenAI wire, and <code>anthropic-sdk</code> uses
+  the Anthropic API or a gateway such as Central's Anthropic wire (the route
+  to Claude models there). With either, Ask runs in acadus-kb's own agent
+  harness and <code>acadus-kb ask</code> answers from a terminal, so Claude Code is
+  optional. Cards, light calls, synthesis, and Ask each have their own model
+  and effort keys. Changing a model never marks existing cards stale, so costs
+  do not rise from a config edit; <code>acadus-kb recard</code> redoes cards with a new
+  model when you decide to, after <code>--plan</code> has priced it. See
+  <a href="configuration.html#model-provider">Configuration</a>.</li>
+</ul>
+<p><a href="architecture.html">Architecture</a> covers the design in full.</p>
+<h2 id="install">Install<a class="anchor" href="#install" title="Permanent link">#</a></h2>
+<p>acadus-kb needs Python 3.12 or later and, for the model-backed stages, the
+<a href="https://code.claude.com">Claude Code</a> CLI, logged in or with
+<code>ANTHROPIC_API_KEY</code> set. It is distributed inside the JetBrains Research
+organization, so install it from the repository or from a
+<a href="https://github.com/JetBrains-Research/acadus-kb/releases/latest">release</a>
+(the current one is <a href="https://github.com/JetBrains-Research/acadus-kb/releases/tag/v2.1.0">2.1.0</a>):</p>
+<pre><code class="language-sh">uv tool install git+ssh://git@github.com/JetBrains-Research/acadus-kb.git
+# or: pipx install git+ssh://git@github.com/JetBrains-Research/acadus-kb.git
+# or, from a wheel downloaded from the release page:
+uv tool install ./acadus_kb-2.1.0-py3-none-any.whl
+acadus-kb --version
+</code></pre>
+<h2 id="quick-start">Quick start<a class="anchor" href="#quick-start" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb init my-kb --name &quot;Code translation&quot;
+cd my-kb
+acadus-kb doctor                  # checks claude, auth, isolation, Zotero
+cp ~/Downloads/*.pdf inbox/       # or: acadus-kb add 10.1145/3597503.3639226 2308.10620 refs.bib
+acadus-kb sync --plan             # what would run, and its estimated cost
+acadus-kb sync
+acadus-kb serve web --open
+</code></pre>
+<p>A card cost about $0.25 with Sonnet 5 at medium effort when measured for v1;
+<code>sync --plan</code> shows the estimate for the configured model and calibrates it
+against what earlier runs actually cost.
+<a href="getting-started.html">Getting started</a> walks through a first
+knowledge base, Zotero, and the daily loop.</p>
+<h2 id="use-it-from-an-agent">Use it from an agent<a class="anchor" href="#use-it-from-an-agent" title="Permanent link">#</a></h2>
+<p>The MCP server exposes search, records, graph traversal, challenges,
+contradictions, timelines, the reading queue, and read-only SQL. The
+<code>acadus-kb</code> skill teaches an agent when to use which tool and how to cite.</p>
+<pre><code class="language-sh">cd my-kb
+acadus-kb agent install claude    # the skill in ~/.claude/skills, the server via `claude mcp add`
+acadus-kb agent install codex     # the skill in ~/.agents/skills, the server via `codex mcp add`
+</code></pre>
+<p>Claude Code users can install both as a plugin instead:</p>
+<pre><code>/plugin marketplace add JetBrains-Research/acadus-kb
+/plugin install acadus-kb@acadus-kb
+</code></pre>
+<p>Any other client runs <code>acadus-kb --kb /path/to/my-kb serve mcp</code> over stdio.
+See <a href="mcp.html">MCP server</a> and <a href="agents.html">Agents</a>.</p>
+<h2 id="the-web-ui">The web UI<a class="anchor" href="#the-web-ui" title="Permanent link">#</a></h2>
+<p><code>acadus-kb serve web</code> serves the UI and its JSON API on 127.0.0.1:8421.
+Drop PDFs anywhere on the page, see the plan and its cost, and watch the
+stages run. Papers without full text get a Source panel to retry, upload the
+PDF, set a DOI or arXiv id, or paste the text. Ask answers questions over the
+knowledge base's read tools, citing claims: with <code>claude -p</code>, with
+<code>codex exec</code>, or with acadus-kb's own agent harness for the API providers. See
+<a href="web-ui.html">Web UI</a>.</p>
+<h2 id="teams-and-organizations">Teams and organizations<a class="anchor" href="#teams-and-organizations" title="Permanent link">#</a></h2>
+<p>One person can keep a personal knowledge base and read shared ones next to
+it. A research organization can run one org server for the shared ones.</p>
+<p><img alt="The org server's list of knowledge bases, with the signed-in person's role on each" src="images/server-switcher.png" /></p>
+<ul>
+<li><strong>Personal and shared knowledge bases.</strong> <code>kb.kind = "personal"</code> is the
+  default and works as it always did. A shared knowledge base keeps each
+  person's reading status, priorities, personal notes, and focus concepts in a
+  per-person overlay, and a paper's <code>## Notes</code> become team notes. <code>acadus-kb
+  kind set shared</code> converts one and <code>kind set personal</code> converts it back.</li>
+<li><strong>The org server.</strong> <code>acadus-kb serve server</code> hosts knowledge bases at
+  <code>/kb/&lt;slug&gt;/</code>, each with the web UI, a JSON API, and MCP. People sign in with
+  OIDC (Google, or any issuer), a trusted proxy header, or a bootstrap token.
+  Groups nest, so divisions, teams, and projects follow the organization chart,
+  and a grant to a group reaches the groups below it. The four roles are
+  reader, contributor, maintainer, and owner. Personal access tokens serve the
+  CLI, MCP, and plugins. Maintainers' syncs run as jobs on the server's model
+  key, and each hosted knowledge base is a git repository that can be pushed to
+  a remote. See <a href="server.html">Org server</a> and <a href="teams.html">Teams</a>.</li>
+<li><strong>Subscriptions.</strong> A knowledge base lists <code>[[upstreams]]</code> and runs
+  <code>acadus-kb pull</code>. Reads take a layer (<code>local</code>, an upstream's name, or <code>all</code>),
+  and a paper held in two layers is shown once. See
+  <a href="federation.html">Subscriptions</a>.</li>
+<li><strong>Contributions.</strong> <code>acadus-kb contribute paper|concept|challenge --to
+  UPSTREAM</code> sends a record to an upstream, where it waits as a proposal for a
+  maintainer to approve or reject. <code>acadus-kb contributions</code> shows what became
+  of each. <code>--plan</code> prints exactly what would be sent.</li>
+<li><strong>The paper cache.</strong> With <code>cache.backend = "server"</code> (or a shared folder), a
+  card paid for once is reused for the same text with no model call. The org
+  server keeps a ledger of who paid for which cards and what reuse saved.</li>
+<li><strong>Vocabulary mappings.</strong> <code>acadus-kb mappings suggest</code> relates your concepts
+  to an upstream's; each suggestion is a proposal you approve.</li>
+<li><strong>Privacy.</strong> In a shared knowledge base, reading status, priorities,
+  personal notes, and focus concepts are stored per person and are never
+  written to the records, the index, a snapshot, a git export, or the audit
+  log. A contribution never carries them; notes go only with <code>--team-notes</code>, as
+  team notes.</li>
+</ul>
+<p><img alt="The Papers view with two subscriptions, each record marked with its layer" src="images/federation-papers.png" /></p>
+<h2 id="running-without-claude-code">Running without Claude Code<a class="anchor" href="#running-without-claude-code" title="Permanent link">#</a></h2>
+<p>The Claude CLI is the default provider, and the only one that needs Claude
+Code. <code>provider.kind = "openai-compatible"</code> or <code>"anthropic-sdk"</code> runs cards,
+light calls, synthesis, Ask (in acadus-kb's own agent harness), and
+<code>acadus-kb ask</code> through an API key and an endpoint you name, for example
+JetBrains Central, a LiteLLM proxy, or OpenAI. <a href="getting-started.html#running-without-claude-code">Getting
+started</a> has a worked
+configuration for each. <code>provider.kind = "codex-cli"</code> runs everything,
+Ask included, through the Codex CLI and a ChatGPT login; start with
+<code>acadus-kb init --provider codex-cli</code>.</p>
+<h2 id="deploy">Deploy<a class="anchor" href="#deploy" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Your machine</td>
+<td><code>acadus-kb serve web</code> and <code>serve mcp</code> against a local folder</td>
+</tr>
+<tr>
+<td>A container</td>
+<td><code>docker/Dockerfile</code>; the knowledge base is a volume at <code>/kb</code>, agents reach the MCP server with <code>docker exec -i &lt;name&gt; acadus-kb --kb /kb serve mcp</code></td>
+</tr>
+<tr>
+<td>A team server</td>
+<td>the container behind a TLS reverse proxy, the knowledge base a shared git repository with <code>team.mode = "pr"</code></td>
+</tr>
+<tr>
+<td>An org server</td>
+<td><code>acadus-kb serve server</code> hosts shared and personal knowledge bases behind OIDC sign-in, with groups, roles, personal access tokens, and per-person private reading state</td>
+</tr>
+<tr>
+<td>An org server to try</td>
+<td><code>docker compose -f docker-compose.server.yml up -d --build --wait</code> runs it with Postgres on one machine; <code>deploy/smoke.sh</code> checks it end to end</td>
+</tr>
+<tr>
+<td>An org server in production</td>
+<td><code>deploy/k8s/</code>, kustomize manifests for the <code>hax</code> namespace, with Google sign-in, Postgres, and backups</td>
+</tr>
+</tbody>
+</table>
+<p><a href="deployment.html">Deployment</a> has the details for each; <a href="server.html">Org server</a>
+and <a href="teams.html">Teams</a> cover the org server.</p>
+<h2 id="the-acadus-ecosystem">The Acadus ecosystem<a class="anchor" href="#the-acadus-ecosystem" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Project</th>
+<th>What it does</th>
+<th>Documentation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="https://github.com/JetBrains-Research/acadus">Acadus</a></strong> (the PyCharm plugin)</td>
+<td>Code-to-paper provenance inside PyCharm</td>
+<td><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus docs</a></td>
+</tr>
+<tr>
+<td><strong><a href="https://github.com/JetBrains-Research/acadus-exp">acadus-exp</a></strong></td>
+<td>Runs and experiments with a checkable run record, on this machine, over SSH, or on Slurm</td>
+<td><a href="https://friendly-adventure-nkvjo1w.pages.github.io/">acadus-exp docs</a></td>
+</tr>
+<tr>
+<td><strong>acadus-kb</strong> (this project)</td>
+<td>A knowledge graph of the papers you read: concepts, claims, open challenges, each backed by a quote. CLI, web UI, MCP server</td>
+<td><a href="https://didactic-adventure-wn74pkr.pages.github.io/">acadus-kb docs</a></td>
+</tr>
+</tbody>
+</table>
+<p>The plugin opens a project's knowledge base in an editor tab and connects
+the project's agents to it, and its runs and experiments become results in the
+ideation extension; see its
+<a href="https://crispy-umbrella-o85wk21.pages.github.io/knowledge-base.html">Knowledge base</a> page.</p>
+<h2 id="documentation">Documentation<a class="anchor" href="#documentation" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="getting-started.html">Getting started</a></td>
+<td>Install, a first knowledge base, running without Claude Code, Zotero, the daily loop, upgrading from 1.x</td>
+</tr>
+<tr>
+<td><a href="architecture.html">Architecture</a></td>
+<td>The data model, the pipeline, promotion, proposals, personal state, and how the org server, subscriptions, the paper cache, mappings, and contributions fit together</td>
+</tr>
+<tr>
+<td><a href="cli.html">Commands</a></td>
+<td>Every <code>acadus-kb</code> command and flag</td>
+</tr>
+<tr>
+<td><a href="configuration.html">Configuration</a></td>
+<td>Every key in <code>acadus-kb.toml</code></td>
+</tr>
+<tr>
+<td><a href="paper-cache.html">Paper cache</a></td>
+<td>Reusing cards between knowledge bases, near hits, the ledger</td>
+</tr>
+<tr>
+<td><a href="federation.html">Subscriptions</a></td>
+<td>Reading shared knowledge bases next to your own: pull, layers, your state on their papers, copy</td>
+</tr>
+<tr>
+<td><a href="vocabulary.html">Vocabulary</a></td>
+<td>Mapping your concepts to an upstream's: the SKOS predicates, suggestions and their cost, review, SSSOM export, and what happens when the upstream changes</td>
+</tr>
+<tr>
+<td><a href="ideation.html">Ideation</a></td>
+<td>The optional ideation extension: questions, ideas, hypotheses, assumptions, and decisions with versions, statuses, and quote-checked grounding; conversations and group sessions that draw them out as suggestions you accept or drop; meeting transcripts reviewed before they are published; sharing rules for a group's knowledge base and contributing an idea to it; results that cite runs of the Acadus plugin, and the trajectory of an idea; the tools, proposal kinds, and web routes</td>
+</tr>
+<tr>
+<td><a href="mcp.html">MCP server</a></td>
+<td>Tools, resources, and client setup</td>
+</tr>
+<tr>
+<td><a href="agents.html">Agents</a></td>
+<td>The skill, <code>agent install</code>, and the Claude Code plugin</td>
+</tr>
+<tr>
+<td><a href="web-ui.html">Web UI</a></td>
+<td>Views, healing, duplicates, the API, security</td>
+</tr>
+<tr>
+<td><a href="deployment.html">Deployment</a></td>
+<td>Local, Docker, team, and org setups, including Docker Compose and Kubernetes</td>
+</tr>
+<tr>
+<td><a href="server.html">Org server</a></td>
+<td>The hosted server: sign-in modes, roles, tokens, the admin CLI and API, jobs, export, snapshots</td>
+</tr>
+<tr>
+<td><a href="teams.html">Teams</a></td>
+<td>The organization model in plain terms, with an example organization</td>
+</tr>
+<tr>
+<td><a href="queries.html">Queries</a></td>
+<td>The index schema and SQL recipes</td>
+</tr>
+<tr>
+<td><a href="troubleshooting.html">Troubleshooting</a></td>
+<td>Common problems and their fixes</td>
+</tr>
+</tbody>
+</table>
+<p>The same pages, with screenshots, are published as a site from the
+<code>gh-pages</code> branch; see <a href="deployment.html#the-documentation-site">Deployment</a>.</p>
+<h2 id="development">Development<a class="anchor" href="#development" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">uv venv &amp;&amp; uv pip install -e &quot;.[dev]&quot;
+.venv/bin/pytest
+</code></pre>
+<p>Tests never reach a real model: a scripted provider answers every stage.
+See <a href="https://github.com/JetBrains-Research/acadus-kb/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+<h2 id="license">License<a class="anchor" href="#license" title="Permanent link">#</a></h2>
+<p>MIT. The bundled fonts (Archivo, JetBrains Mono, Source Serif 4) are under
+the SIL Open Font License; see <code>src/acadus_kb/assets/web/OFL.txt</code>.</p>
+    
+  </article>
+  <nav class="pager"><span></span><a href="getting-started.html" style="text-align:right"><span>next</span>Getting started</a></nav>
+</main>
+</div>
+</body>
+</html>

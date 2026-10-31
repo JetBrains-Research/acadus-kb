@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html" aria-current="page"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Architecture</b><span>docs/architecture.md</span></div>
+    <h1 id="architecture">Architecture<a class="anchor" href="#architecture" title="Permanent link">#</a></h1>
+<p>acadus-kb is a pipeline of deterministic Python stages around a few model
+calls, writing plain files that a validation gate checks before they land.
+This page describes what is stored, how each stage works, which parts a
+human owns, and how personal, shared, and hosted knowledge bases fit
+together (<a href="#teams-and-organizations-how-the-pieces-fit">Teams and organizations</a>).</p>
+<h2 id="teams-and-organizations-how-the-pieces-fit">Teams and organizations: how the pieces fit<a class="anchor" href="#teams-and-organizations-how-the-pieces-fit" title="Permanent link">#</a></h2>
+<p>A single knowledge base is a folder, and everything above and below this
+section describes that folder. Sharing adds four things around it, and none of
+them changes the folder format: an org server that hosts folders, upstream
+mirrors that a folder reads next to its own records, a paper cache that lets a
+card be paid for once, and a path for sending records back. A knowledge base
+with no upstream, no cache backend, and no server works as it did before any
+of this existed.</p>
+<pre><code> your machine                                        the org server (acadus-kb serve server)
+ ------------                                        ----------------------------------------
+ my-kb/  (kb.kind = personal)                        control-plane database (SQLite or Postgres)
+   papers/ concepts/ registry/ ...                     users, groups, grants, tokens, sessions
+   registry/mappings/&lt;upstream&gt;.json                   per-person overlays (reading, notes, focus)
+   overlay/reading.json, notes/&lt;layer&gt;/                jobs, asks, contributions waiting to be filed
+   .acadus-kb/upstreams/hax/   (mirror)  &lt;-- pull --   paper cache, ledger, audit log
+   .acadus-kb/upstreams/lab/   (mirror)              hosted KB folders (each a git repository)
+                                                       kbs/hax/   kbs/research-commons/   kbs/u-alice/
+ paper cache (folder)  --- lookup / publish ---&gt;        web UI, JSON API, MCP at /kb/&lt;slug&gt;/...
+ paper cache (server)  --- lookup / publish ---&gt;        job worker: sync, heal, promote, recard
+ contribute paper|concept  --- POST ----------&gt;        proposals for maintainers, then git export
+</code></pre>
+<p><strong>The hybrid server.</strong> A hosted knowledge base is an ordinary acadus-kb folder
+and git repository under the server's data directory (<code>kbs/&lt;slug&gt;/</code>). The
+pipeline, the validator, the renderer, and the SQLite index run on it
+unchanged, as subprocesses (jobs) or in the server process (reads and small
+writes). Everything that spans knowledge bases or belongs to a person lives in
+a control-plane database instead: users, groups with parents, memberships,
+grants, personal access tokens, browser sessions, each person's overlay rows
+for each KB, jobs, Ask history, the paper cache and the ledger, contributions
+waiting to be filed, and the audit log. SQLAlchemy Core talks to SQLite or
+Postgres, and numbered migrations run at every start (<code>server/db.py</code>). The
+folders can be copied, cloned, and pushed to a git remote without the
+database; the database holds nothing a record needs. See
+<a href="server.html">The org server</a>.</p>
+<p><strong>Layers and mirrors.</strong> A knowledge base lists <code>[[upstreams]]</code>. <code>acadus-kb
+pull</code> unpacks each upstream's snapshot (a tarball of its committed records,
+vocabulary, and config, never <code>overlay/</code>, <code>.acadus-kb/</code>, or <code>.env</code>) into
+<code>.acadus-kb/upstreams/&lt;name&gt;/</code>, which is a knowledge base of its own with its
+own index. A read names a layer: <code>local</code>, an upstream's name, a comma list, or
+<code>all</code>. <code>layered.py</code> runs the ordinary query on each selected layer and merges,
+so a paper that two layers hold under the same DOI, arXiv id, OpenAlex id, or
+Semantic Scholar id appears once, with <code>also_in</code>. The <code>sql</code> tool attaches each
+mirror as <code>up_&lt;name&gt;</code>. On the server, an upstream that is another hosted KB is
+read in place, with the acting person's role there, and needs no mirror. See
+<a href="federation.html">Subscriptions</a>.</p>
+<p><strong>Personal state, per kind.</strong> Reading status, priority, personal notes, and
+focus concepts belong to a person. Where they live depends on the kind of
+knowledge base and on whose record they describe:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>The knowledge base's own records</th>
+<th>An upstream's records</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Personal knowledge base on your machine</td>
+<td>The <code>reading</code> block and <code>## Notes</code> in the record files, <code>[focus] concepts</code> in <code>acadus-kb.toml</code></td>
+<td><code>overlay/reading.json</code> and <code>overlay/notes/&lt;layer&gt;/&lt;id&gt;.md</code>, committed with the knowledge base</td>
+</tr>
+<tr>
+<td>Shared knowledge base on your machine</td>
+<td>The owner's rows in <code>overlay/personal.sqlite</code> (git-ignored); <code>## Notes</code> is the team's</td>
+<td>The same SQLite file, keyed <code>&lt;layer&gt;/&lt;paper id&gt;</code></td>
+</tr>
+<tr>
+<td>Hosted knowledge base on the org server</td>
+<td>Rows in the control-plane database, one per person and record; <code>## Notes</code> is the team's</td>
+<td>The same table, keyed <code>&lt;layer&gt;/&lt;paper id&gt;</code></td>
+</tr>
+<tr>
+<td>A hosted personal knowledge base</td>
+<td>The owner's reading block and notes in the files, as on a laptop; it accepts one grant, its owner's</td>
+<td>The database rows</td>
+</tr>
+</tbody>
+</table>
+<p>Every reader and writer goes through the <code>PersonalState</code> interface in
+<code>personal.py</code> (<a href="#personal-state-and-knowledge-base-kinds">Personal state and knowledge base kinds</a>).</p>
+<p><strong>The paper cache.</strong> A cache record is keyed by the hash of a paper's text and
+the model-free card version, and holds the card, its producer and cost, the
+paper's metadata, and a MinHash fingerprint of the text, never the text. The
+<code>folder</code> backend is a directory that several knowledge bases on one machine
+share; the <code>server</code> backend reads and publishes through the org server's
+<code>/api/cache/...</code> with a personal access token. A hosted knowledge base uses the
+server's cache in process, with no setting. An exact hit costs no model call; a
+near hit (another arXiv version, a preprint and its journal version) becomes a
+<code>reuse-card</code> proposal, or is reused when <code>cache.near_hit = "verify"</code> and its
+quotes survive. The ledger records who paid for each card and what each reuse
+saved. See <a href="paper-cache.html">Paper cache</a>.</p>
+<p><strong>Mappings.</strong> Each knowledge base keeps its own registry. The relations between
+your entries and an upstream's are rows in <code>registry/mappings/&lt;upstream&gt;.json</code>
+with SKOS predicates and SSSOM fields, suggested by label match and by a light
+model call, approved as <code>map-concept</code> proposals, and kept current after each
+pull (<code>remap</code> proposals for a deleted target). See <a href="vocabulary.html">Vocabulary</a>.</p>
+<p><strong>Contributions.</strong> <code>acadus-kb contribute paper|concept|challenge --to UPSTREAM</code>
+builds a payload from a record with the personal state removed and sends it
+over HTTP to the upstream's server, or files it into an upstream folder. It
+arrives as a <code>contribute-paper</code> or <code>contribute-concept</code> proposal that
+maintainers approve or reject through the usual appliers; an accepted concept
+is mapped back to the contributor's entry on their next pull. See
+<a href="teams.html#contributing-and-reviewing-in-detail">Teams</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="server.html">The org server</a></td>
+<td>The control plane, sign-in, roles, tokens, the admin CLI and API, jobs, git export, snapshots, backup</td>
+</tr>
+<tr>
+<td><a href="teams.html">Teams</a></td>
+<td>The organization model in plain terms, contributing and reviewing, an example organization</td>
+</tr>
+<tr>
+<td><a href="federation.html">Subscriptions</a></td>
+<td>Upstreams, pull, layers, your state on their papers, <code>copy</code></td>
+</tr>
+<tr>
+<td><a href="paper-cache.html">Paper cache</a></td>
+<td>Records, exact and near hits, plans, the ledger</td>
+</tr>
+<tr>
+<td><a href="vocabulary.html">Vocabulary</a></td>
+<td>Mappings, suggestions, review, SSSOM export</td>
+</tr>
+<tr>
+<td><a href="deployment.html">Deployment</a></td>
+<td>Docker Compose, Kubernetes, backups</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-knowledge-base-on-disk">The knowledge base on disk<a class="anchor" href="#the-knowledge-base-on-disk" title="Permanent link">#</a></h2>
+<pre><code>my-kb/
+├── acadus-kb.toml           configuration
+├── papers/&lt;id&gt;.md           one record per paper
+├── concepts/&lt;slug&gt;.md       one record per promoted concept
+├── challenges/&lt;slug&gt;.md     one record per promoted open challenge
+├── registry/
+│   ├── concepts.json        the controlled vocabulary: label, aliases, definition, parents, related
+│   ├── challenges.json      challenges: label, aliases, statement, the concepts they are about
+│   ├── pending.json         candidates that have not promoted yet, with their supporting papers
+│   ├── mappings/&lt;upstream&gt;.json  how your concepts and challenges map to an upstream's (SKOS predicates, SSSOM fields)
+│   └── sources.json         the Zotero watermark
+├── proposals/open/          judgment calls waiting for you
+├── proposals/resolved/      decided proposals, with the decision and what it applied
+├── briefs/&lt;date&gt;.md         dated summaries of what moved
+├── ideas/&lt;id&gt;.md            one record per idea (the ideation extension's records, only when it is enabled)
+├── sessions/&lt;id&gt;.md         one record per conversation or published meeting transcript (ideation)
+├── results/&lt;id&gt;.md          one record per result: what runs showed about an idea version (ideation)
+├── transcripts/&lt;id&gt;/        unpublished meeting transcripts: private, git-ignored, never indexed (ideation)
+├── prompts/, schema/        the literal model instructions and output schemas (an extension's are in prompts/&lt;name&gt;/ and schema/&lt;name&gt;/)
+├── inbox/                   drop PDFs and .bib files here
+├── overlay/                 state on records you do not own
+│   ├── personal.sqlite      shared knowledge base: per-person state (git-ignored)
+│   ├── reading.json         personal knowledge base: your reading state on an upstream's papers
+│   └── notes/&lt;layer&gt;/       personal knowledge base: your notes on them (both committed)
+└── .acadus-kb/              derived state, never committed
+    ├── index.sqlite         the query index
+    ├── upstreams/&lt;name&gt;/    the mirror of each upstream (a knowledge base, with its own index)
+    ├── upstreams/&lt;name&gt;.json   the ETag, time, and HEAD of its last pull
+    ├── mappings/&lt;upstream&gt;.asked.json   what `mappings suggest` already asked the model about
+    ├── contributions.json   what you contributed to each upstream, and its last known status
+    ├── exports/             SSSOM files written by `mappings export`
+    ├── cache/text/          acquired full text, by hash
+    ├── cache/pdf/           PDFs from inbox/, by SHA-256
+    ├── cache/meta/          per-paper extras: pasted text, PDF URLs, acquire logs
+    ├── cache/refs/          reference lists from OpenAlex and Semantic Scholar
+    ├── cache/provider-capabilities.json   the structured-output mode and token limit that worked per endpoint and model
+    ├── staging/             files of a run the validation gate rejected
+    ├── ideation/            ideation's derived state: locks/, pending/ (paid replies not yet stored), turns/ (what each turn dropped)
+    ├── lock                 the writer lock
+    └── runs/                one JSON log per run: calls, costs, rejected quotes
+</code></pre>
+<p>Everything outside <code>.acadus-kb/</code> is the knowledge base proper and lives in
+git, except a shared knowledge base's <code>overlay/</code>, which stays out of git (see
+<a href="#personal-state-and-knowledge-base-kinds">Personal state</a>). A personal
+knowledge base commits its <code>overlay/</code>, which holds only the state you keep on an
+upstream's records (see <a href="#subscriptions">Subscriptions</a>).
+Everything inside <code>.acadus-kb/</code> can be rebuilt: <code>acadus-kb reindex</code> rebuilds the
+index, and a sync re-fetches missing text.</p>
+<h2 id="records">Records<a class="anchor" href="#records" title="Permanent link">#</a></h2>
+<h3 id="papers">Papers<a class="anchor" href="#papers" title="Permanent link">#</a></h3>
+<p>A paper's id is <code>&lt;first author surname&gt;&lt;year&gt;&lt;first title word&gt;-&lt;hash&gt;</code>,
+for example <code>pan2024losttranslation-crf7kd</code>. The frontmatter holds the
+metadata and every extracted item; the body is rendered from it.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source_ids</code></td>
+<td><code>doi</code>, <code>arxiv</code>, <code>openalex</code>, <code>s2</code>, <code>zotero</code>, <code>file_sha256</code>, <code>url</code></td>
+</tr>
+<tr>
+<td><code>title</code>, <code>authors</code>, <code>affiliations</code>, <code>year</code>, <code>venue</code>, <code>abstract</code>, <code>tags</code></td>
+<td>metadata</td>
+</tr>
+<tr>
+<td><code>reading</code></td>
+<td><code>status</code> (unread, skimmed, reading, read), <code>added_at</code>, <code>read_at</code>, <code>priority</code>: the one block you write, with <code>acadus-kb mark</code>. Absent in a shared knowledge base</td>
+</tr>
+<tr>
+<td><code>added_at</code></td>
+<td>The date the paper entered a shared knowledge base, which has no <code>reading</code> block to hold it. Absent in a personal one</td>
+</tr>
+<tr>
+<td><code>contributed_by</code>, <code>contributed_at</code></td>
+<td>Who contributed the paper (an email) and when the contribution was filed, on a record that arrived by contribution (<a href="teams.html#contributing-and-reviewing-in-detail">teams.md</a>). Concept and challenge records carry the same two fields</td>
+</tr>
+<tr>
+<td><code>claims</code></td>
+<td>up to 8, each <code>{id, kind, text, strength, evidence, location}</code>; ids are stable across re-extraction (<code>&lt;paper&gt;#c3</code>)</td>
+</tr>
+<tr>
+<td><code>concepts</code></td>
+<td>links <code>{slug, relation, evidence, location}</code>; relation is introduces, evaluates, applies, critiques, assumes, or surveys</td>
+</tr>
+<tr>
+<td><code>challenges</code></td>
+<td>links <code>{slug, stance, evidence, location}</code>; stance is raises, addresses, partially-addresses, reframes, or evidences</td>
+</tr>
+<tr>
+<td><code>related_work</code>, <code>mentions</code></td>
+<td>typed links to other papers: builds-on, contradicts, replicates, extends, compares-against</td>
+</tr>
+<tr>
+<td><code>claim_links</code></td>
+<td>claim to claim: supports, contradicts, refines</td>
+</tr>
+<tr>
+<td><code>cites</code></td>
+<td>papers in this knowledge base that this paper cites</td>
+</tr>
+<tr>
+<td><code>delta</code></td>
+<td>"What's new here": how the paper's method and results compare with its nearest neighbours</td>
+</tr>
+<tr>
+<td><code>extraction</code></td>
+<td><code>status</code> (pending, full, abstract-only, failed), <code>text_source</code>, <code>text_hash</code>, and the version and input of every stage. <code>text_source: contributed</code> marks a card that rests on a contributor's text this knowledge base has not fetched yet; its stage record has <code>reused.trusted_quotes: true</code></td>
+</tr>
+<tr>
+<td><code>human_reviewed</code></td>
+<td><code>true</code> freezes the machine-owned fields</td>
+</tr>
+</tbody>
+</table>
+<p>The body has Summary, What's new here, Method, Limitations (as stated by the
+authors), Conclusions, Claims, Concepts, Challenges, Related work, and
+<code>## Notes</code>. Limitations is either a statement with its location in the paper
+or exactly "Not stated by the authors."</p>
+<h3 id="concepts-and-challenges">Concepts and challenges<a class="anchor" href="#concepts-and-challenges" title="Permanent link">#</a></h3>
+<p>A concept record has <code>## What it is</code>, a synthesized <code>## State of the
+concept</code> (established, contested, recent shifts), the challenges scoped to
+it, an evidence table of its papers, and <code>## Discussion</code>. A challenge has a
+<code>## Statement</code>, a <code>## Status narrative</code>, a timeline of every paper's stance,
+and <code>## Discussion</code>.</p>
+<p>A challenge's status is <code>open</code> (no paper addresses it) or <code>active</code> (one
+does), computed from the papers. <code>addressed</code>, <code>contested</code>, and <code>retired</code>
+are set only by approving a proposal; the synthesis stage drafts those
+proposals when a narrative suggests one.</p>
+<h2 id="the-pipeline">The pipeline<a class="anchor" href="#the-pipeline" title="Permanent link">#</a></h2>
+<p><code>acadus-kb sync</code> runs the stages in order. Each stage stages its writes in
+memory, the validation gate checks the overlay, and only then do files move
+into place, so an interrupted or rejected run leaves the committed files as
+they were. A writer lock (<code>.acadus-kb/lock</code>) keeps two writers apart.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What it does</th>
+<th>Model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>intake</td>
+<td>Candidates from <code>inbox/</code>, <code>add</code> arguments, and Zotero. Enriches ids from Crossref, arXiv, OpenAlex, and Semantic Scholar. Merges a candidate into an existing paper on the same DOI, arXiv, OpenAlex, S2, or Zotero id, the same file hash, or the same title, first author, and year; files a dedupe proposal for a likely duplicate</td>
+<td>none</td>
+</tr>
+<tr>
+<td>acquire</td>
+<td>The text ladder: local PDF (pymupdf4llm, headings and page map kept), pasted text, Zotero's full-text cache, arXiv, Unpaywall, a PDF URL, a publisher proxy, and finally the abstract. Every rung tried is logged</td>
+<td>none</td>
+</tr>
+<tr>
+<td>card</td>
+<td>One call per paper. The card's quotes are checked against the cached text (fuzzy ratio 0.90 after normalization); items that fail are dropped and logged, and a card with more than 40 percent failures is retried once with the rejection list. With a <a href="paper-cache.html">paper cache</a> configured, the stage first looks for the card there: an exact hit is reused with no call, a near hit (another version of the same work) is reused under <code>cache.near_hit = "verify"</code> when its quotes are still in the text and otherwise becomes a <code>reuse-card</code> proposal, and the paper waits for your decision. A paper whose text changed gets the same quote check on its own card before it is called stale. Cards the stage pays for are published to the cache after the commit that stores them</td>
+<td>card</td>
+</tr>
+<tr>
+<td>resolve</td>
+<td>Matches candidate labels to the registry, queues the rest in <code>pending.json</code>, promotes what qualifies (below), and back-fills links on the supporting papers. Two light calls belong to it: the alias review (<code>adjudicate</code>, once per sync) and the completion of candidates at the threshold (<code>complete</code>, <code>promotion.complete</code>; see Promotion and Aliases below)</td>
+<td>light</td>
+</tr>
+<tr>
+<td>link</td>
+<td>Reference lists from OpenAlex (Semantic Scholar as a fallback), typed mentions resolved to papers in the knowledge base, and claim pairs for contradicts, replicates, and extends edges</td>
+<td>light, per pair</td>
+</tr>
+<tr>
+<td>delta</td>
+<td>For papers added after the knowledge base had <code>delta.min_existing</code> carded papers: compares the new paper with its nearest neighbours</td>
+<td>synth</td>
+</tr>
+<tr>
+<td>synthesize</td>
+<td>Rewrites a concept's state when its paper count crosses a step or a new contradiction touches it, and a challenge's narrative when an addressing paper arrives</td>
+<td>synth</td>
+</tr>
+<tr>
+<td>index</td>
+<td>Updates the SQLite index incrementally</td>
+<td>none</td>
+</tr>
+<tr>
+<td>map</td>
+<td>Not part of a sync: runs on <code>acadus-kb mappings suggest</code> and after a <code>pull</code> that fetched something (<a href="vocabulary.html">vocabulary.md</a>). Lexical matches between your registry and an upstream's become <code>exactMatch</code> rows with no call. One call per batch of up to 30 entries, each with its nearest eight upstream entries and the papers both link to, proposes a SKOS predicate or none, and each proposal waits for approval</td>
+<td>light</td>
+</tr>
+<tr>
+<td>hygiene</td>
+<td>Not part of a sync: runs on <code>acadus-kb hygiene</code>. Deterministic checks for near-duplicate labels, concepts that always co-occur, oversized concepts, and stale candidates, then light calls (pair review and split design) unless <code>--no-model</code>. Files <code>merge-concepts</code>, <code>merge-challenges</code>, <code>reparent</code>, <code>split-concept</code>, and <code>retire-pending</code> proposals</td>
+<td>light</td>
+</tr>
+<tr>
+<td>brief</td>
+<td>Not part of a sync: runs on <code>acadus-kb brief</code>. Writes <code>briefs/&lt;date&gt;.md</code> on what moved since a date</td>
+<td>synth</td>
+</tr>
+<tr>
+<td>reuse</td>
+<td>Part of the card stage, with no call of its own: looks up a cached card, scores near hits, and keeps a paper's own card when its text changed. <code>copy</code> runs it with the upstream's mirror as the cache, and <code>recard</code> skips it, so a re-card is always a fresh call</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>Every model-backed stage is keyed on a hash of its input and a version over
+its prompt file, its schema, and the code that builds the prompt. The model
+id is not in the version: changing <code>provider.model_card</code> leaves cards
+current, and each stage record stores the <code>model</code> that produced it, so
+<code>sync --plan</code> can report <code>cards_older_model</code> and <code>acadus-kb recard</code> can redo
+them on purpose. Versions written by earlier releases, which hashed the
+model id, are still recognized as current for the model that made them.
+A second sync with nothing new makes no calls. Editing <code>prompts/card.md</code>
+marks every card stale; <code>sync --stale-limit 20</code> spreads the re-extraction
+over several runs.</p>
+<p>Every synthesis may cite only ids from its fact pack, and code drops any
+other id it returns.</p>
+<h3 id="promotion">Promotion<a class="anchor" href="#promotion" title="Permanent link">#</a></h3>
+<p>A pending concept promotes when papers with at least <code>promotion.min_papers</code>
+distinct texts (default 2) name it, it has a definition, and it has a
+parent. A parent that matches nothing in the registry promotes with it as a
+root concept, so an empty knowledge base can grow a hierarchy.</p>
+<p>A pending challenge promotes when enough papers name it, it has a statement,
+one of the concepts it is about is in the registry, and at least one paper
+states it as a problem: it raises, evidences, or reframes it
+(<code>promotion.challenge_stances</code>). A challenge that only addressing papers
+support is filed as a <code>promote-challenge</code> proposal, so you decide whether
+it is an open problem or a shared goal.</p>
+<p>A card gives a definition and parents when it thinks a concept is new to the
+field, so a well-known term (CodeBLEU, cyclomatic complexity) can gather any
+number of papers and never promote. The completion step closes that gap: one
+light call per 50 such candidates drafts the missing definition and parents,
+or statement and scope, from the papers' own quotes and the nearest registry
+entries. It runs inside every sync (<code>promotion.complete</code>) and on demand with
+<code>acadus-kb promote</code>. A candidate the model declines is offered again only
+after it gains papers.</p>
+<h3 id="aliases">Aliases<a class="anchor" href="#aliases" title="Permanent link">#</a></h3>
+<p>Labels match the registry exactly (after normalization) or by difflib ratio.
+A score at or above <code>resolve.fuzzy_accept</code> (0.92) becomes an alias
+automatically; a lower near miss is noted on the pending entry. Once per
+sync, a light call reviews the candidates that entered or grew in pending
+against their nearest registry entries and files <code>add-alias</code> proposals for
+the ones it thinks name an existing concept.</p>
+<h2 id="proposals-and-human-edits">Proposals and human edits<a class="anchor" href="#proposals-and-human-edits" title="Permanent link">#</a></h2>
+<p>The pipeline never makes a structural judgment call on its own. These are
+proposals in <code>proposals/open/</code>, each with a rationale, evidence quotes, and
+a patch:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Filed by</th>
+<th>Approving it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add-alias</code></td>
+<td>resolve</td>
+<td>adds the label as an alias and links its papers</td>
+</tr>
+<tr>
+<td><code>merge-concepts</code>, <code>merge-challenges</code></td>
+<td>hygiene</td>
+<td>folds one into the other, leaves a redirect stub</td>
+</tr>
+<tr>
+<td><code>split-concept</code></td>
+<td>hygiene</td>
+<td>creates child concepts and moves papers to them</td>
+</tr>
+<tr>
+<td><code>reparent</code></td>
+<td>hygiene</td>
+<td>changes a concept's parents</td>
+</tr>
+<tr>
+<td><code>retire-pending</code></td>
+<td>hygiene</td>
+<td>drops a stale single-paper candidate</td>
+</tr>
+<tr>
+<td><code>challenge-status</code></td>
+<td>synthesize</td>
+<td>sets addressed, contested, or retired</td>
+</tr>
+<tr>
+<td><code>dedupe-papers</code></td>
+<td>intake, acquire, heal, <code>dedupe</code></td>
+<td>merges two paper records</td>
+</tr>
+<tr>
+<td><code>promote-challenge</code></td>
+<td>resolve</td>
+<td>promotes a challenge only addressing papers support</td>
+</tr>
+<tr>
+<td><code>map-concept</code></td>
+<td><code>mappings suggest</code></td>
+<td>writes a mapping from one of your concepts or challenges to an upstream's entry (a SKOS predicate, a confidence, the shared papers as evidence) as a manual curation by the approver</td>
+</tr>
+<tr>
+<td><code>remap</code></td>
+<td><code>mappings reconcile</code>, after a pull</td>
+<td>an upstream deleted a mapping's target. Approve with a new target or with a drop; rejecting keeps the mapping as it is</td>
+</tr>
+<tr>
+<td><code>reuse-card</code></td>
+<td>card</td>
+<td>reuses a cached card for a near-hit text, or keeps a paper's own card after its text changed; quotes that are not in the text are dropped. Rejecting leaves the paper stale, so the next sync cards it with a model</td>
+</tr>
+<tr>
+<td><code>contribute-paper</code></td>
+<td><code>acadus-kb contribute paper</code> (another person's knowledge base)</td>
+<td>adds the paper through intake (a paper already here gets the ids it lacks and the shared team notes, never a second record), with the contributor's card when it was made with this knowledge base's card prompt: checked against the contributed PDF's text, or with its quotes taken as sent and marked <code>text_source: contributed</code>. Otherwise the next sync cards it. The record gets <code>contributed_by</code> and <code>contributed_at</code></td>
+</tr>
+<tr>
+<td><code>contribute-concept</code></td>
+<td><code>acadus-kb contribute concept</code> or <code>contribute challenge</code></td>
+<td>adds the concept or challenge to the registry with the contributor's definition, under the parents (or scope concepts) that exist here, or the one the approver picks (<code>--target</code>); the contributor's next pull maps their entry to it</td>
+</tr>
+</tbody>
+</table>
+<p>An agent can file any kind but the two contribution kinds through the MCP
+<code>propose</code> tool. <code>reuse-card</code> is also filed when <code>card.on_text_change = "ask"</code>
+and a paper's text changes. A proposal's id is <code>&lt;date&gt;-&lt;kind&gt;-&lt;hash of its
+patch&gt;</code>, so the same call never files twice.</p>
+<p><code>acadus-kb proposals approve &lt;id&gt;</code> applies the patch through the same writers
+the pipeline uses. A rejected proposal is never filed again from the same
+evidence. The two contribution kinds are filed only by the contribution path
+(<code>contributions.py</code>), which checks and strips the payload; the MCP <code>propose</code>
+tool refuses them, and approving checks the patch again.</p>
+<p>What you own:</p>
+<ul>
+<li><code>## Notes</code> on papers (the team's, in a shared knowledge base) and
+  <code>## Discussion</code> on concepts and challenges, byte for byte. So is <code>## What it is</code> once written, and every brief once
+  generated.</li>
+<li>The <code>reading</code> block, through <code>mark</code> (in a shared knowledge base, each person's own, in the overlay).</li>
+<li><code>human_reviewed: true</code> on any record freezes its machine-owned fields; the
+  validator compares it with its committed version and fails the run on any
+  change outside <code>reading</code>.</li>
+<li><code>registry/*.json</code>: a concept's label, aliases, parents, and related
+  concepts live there, and its file mirrors them. Edit the registry, not the
+  frontmatter.</li>
+</ul>
+<h2 id="personal-state-and-knowledge-base-kinds">Personal state and knowledge base kinds<a class="anchor" href="#personal-state-and-knowledge-base-kinds" title="Permanent link">#</a></h2>
+<p>Three things belong to a person: the <code>reading</code> block (status, <code>added_at</code>,
+<code>read_at</code>, priority), personal notes, and <code>focus.concepts</code>. <code>kb.kind</code> in
+<code>acadus-kb.toml</code> decides where they live.</p>
+<table>
+<thead>
+<tr>
+<th><code>kb.kind</code></th>
+<th>Where personal state lives</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>personal</code> (default; every existing knowledge base)</td>
+<td>The record files and the config, as always: the <code>reading</code> block in each paper's frontmatter, <code>## Notes</code> in its body, <code>[focus] concepts</code> in <code>acadus-kb.toml</code></td>
+<td><code>## Notes</code> is yours</td>
+</tr>
+<tr>
+<td><code>shared</code></td>
+<td>A per-user overlay, never the record files, the config, or the index. Locally it is the SQLite file <code>overlay/personal.sqlite</code>, one row per (user, record), listed in <code>.gitignore</code>. A server keeps the overlay in its database</td>
+<td><code>## Notes</code> is the team's: every reader sees it and a maintainer edits it. A person's own notes are kept in their overlay</td>
+</tr>
+</tbody>
+</table>
+<p>Every reader and writer of personal state goes through one interface in
+<code>personal.py</code>: <code>for_kb(kb, user)</code> returns a <code>FilePersonalState</code> for a personal
+knowledge base and an <code>OverlayPersonalState</code> for a shared one. Both offer
+<code>mark</code>, <code>get_reading</code>, <code>set_reading</code>, <code>list_reading</code>, <code>get_notes</code>,
+<code>set_notes</code>, <code>list_notes</code>, <code>focus_concepts</code>, and <code>set_focus_concepts</code>, and
+<code>reading_for(frontmatter)</code> gives the block a person sees for a paper. The
+<code>user</code> is an email string (or an object with <code>.email</code>) passed explicitly
+down each call path: <code>acadus-kb mark|get|queue|add|sync|serve --user EMAIL</code>
+(default <code>ACADUS_USER</code>), <code>build_server(kb, user=...)</code> for MCP, and
+<code>build_app(kb, token, user=...)</code> for the web UI, where <code>user</code> may also be a
+function of the request. A personal knowledge base ignores it, and its
+output is byte-identical to what it was before kinds existed.</p>
+<p>In a shared knowledge base:</p>
+<ul>
+<li>A paper record has no <code>reading</code> block, and the index stores no reading
+  status (<code>nodes.status</code> is empty for papers), so the MCP <code>sql</code> tool, search,
+  <code>graph</code>, the <code>kb://</code> resources, and an exported snapshot carry nobody's
+  reading state or personal notes. The overlay is outside the folders those
+  paths read.</li>
+<li>The validator rejects any record with a <code>reading</code> block.</li>
+<li>A paper without an overlay row reads as <code>unread</code> for everyone. Two people
+  who mark the same paper differently each see their own status in <code>get</code>,
+  <code>queue</code>, the papers list, the overview counts, and the MCP tools, and each
+  person's read papers drive their own queue weights (<code>w_cited_by_read</code>,
+  <code>w_typed_mention_by_read</code>) and their own <code>priority</code> and focus concepts.</li>
+<li><code>mark</code> needs a user and fails with a message that says so when it has none.
+  Reads without a user see every paper as unread.</li>
+<li><code>added_at</code> is a top-level frontmatter field that holds the date the paper
+  entered the knowledge base; timelines, briefs, "recently added" lists, and
+  the papers list sort by it.</li>
+<li>A brief has no reading queue section, since it is one file for the whole
+  team.</li>
+<li>Intake creates records without a <code>reading</code> block. A reading status that a
+  source supplied (a <code>.bib</code> <code>readstatus</code> field, <code>add --status</code>) goes to the
+  overlay of the user running <code>add</code> or <code>sync</code>; with no user it is dropped,
+  and the run reports <code>reading_status_dropped</code>.</li>
+<li>When two papers merge (a <code>dedupe-papers</code> proposal, or the same text found
+  twice), each user's rows for them are merged too: the further-along status
+  wins, the earlier <code>added_at</code>, and both notes are kept. A renamed paper
+  keeps everyone's rows. These changes are applied only after the merge
+  passes the validation gate.</li>
+</ul>
+<p><code>acadus-kb kind set shared --owner EMAIL</code> converts a personal knowledge base.
+It moves every paper's <code>reading</code> block and <code>## Notes</code> into the overlay of the
+owner, moves <code>[focus] concepts</code> with them, writes <code>added_at</code> in place of the
+block, sets <code>kb.kind</code>, adds <code>overlay/</code> to <code>.gitignore</code> (and untracks the folder
+if git tracked it), rebuilds the index, and commits the result.
+<code>--keep-notes-as-team-notes</code> leaves each <code>## Notes</code> in the record instead. An enabled extension's <code>on_convert</code> hook moves its own records' notes the same way (ideation moves the <code>## Notes</code> of sessions, ideas, and results, and <code>kind set personal</code> restores them byte for byte), and a conversion first checks that <code>acadus-kb.toml</code> can be edited in place, so a config it cannot edit stops the run with nothing changed. <code>notes_restored</code> counts the papers' notes only.
+<code>acadus-kb kind set personal --from-user EMAIL</code> reverses it from one user's
+overlay. The conversion edits record text in place, so a paper that went
+shared and came back has exactly its original bytes, <code>human_reviewed</code> records
+included, and a record that cannot be restored byte for byte stops the run
+before anything is written. Both directions refuse to run on a dirty git
+working tree. The state you keep on an upstream's papers (see
+<a href="#subscriptions">Subscriptions</a>) moves with it: the files of a personal
+knowledge base become the owner's rows in the SQLite overlay, and the rows become
+files again on the way back. Rows of other users stay in <code>overlay/personal.sqlite</code> after a
+conversion back (the result lists them), and then <code>overlay/</code> stays in
+<code>.gitignore</code> so a personal knowledge base never commits them; with no other
+rows the file and the ignore line are removed.</p>
+<p><code>overlay/</code> holds private state, so a shared knowledge base keeps it out of
+git. A sync's commit leaves it out (a personal knowledge base's commit
+includes <code>overlay/</code>, which a personal KB uses only for state on records it
+does not own), <code>init --kind shared</code> writes the ignore line, and <code>validate</code>
+fails when git tracks any file under <code>overlay/</code> in a shared knowledge base.
+Anything else that copies a shared knowledge base (a tarball, a push) must
+skip <code>overlay/</code> too.</p>
+<p><code>personal.strip_personal(text, keep_team_notes=False)</code> returns a paper
+record's text without the <code>reading</code> block, <code>added_at</code>, and the notes (kept
+only when asked, for a shared record's team notes), for contributions to
+another knowledge base. <code>strip_personal_frontmatter</code> does the same for a
+parsed frontmatter dict.</p>
+<p>The overlay's storage is an <code>OverlayBackend</code> (<code>personal.py</code>): reading blocks
+and notes by (user, node id), focus concepts by user, and two maintenance
+calls that act on every user of the knowledge base, <code>merge_papers</code> and
+<code>rename_paper</code>. <code>SqliteOverlayBackend</code> is the local one; a server sets
+<code>kb.personal_backend</code> to an implementation over its own database.</p>
+<h2 id="subscriptions">Subscriptions<a class="anchor" href="#subscriptions" title="Permanent link">#</a></h2>
+<p>A knowledge base can subscribe to others (<code>[[upstreams]]</code>, see
+<a href="federation.html">federation.md</a>). <code>upstreams.py</code> pulls an upstream's snapshot
+(a tarball of its committed content, or <code>git archive HEAD</code> of a local folder)
+into <code>.acadus-kb/upstreams/&lt;name&gt;/</code>: only the records, the registry, resolved
+proposals, and the config are unpacked, every path is checked, sizes are
+capped, and a personal upstream's reading blocks and notes are removed. The
+mirror is a knowledge base of its own with its own index, swapped in with a
+rename so a failed pull leaves the old one. <code>layered.py</code> is the read side: it
+answers <code>search</code>, <code>get</code>, <code>neighbors</code>, <code>path</code>, <code>challenges</code>, <code>contradictions</code>,
+<code>timeline</code>, <code>queue</code>, and <code>sql</code> over a selection of layers (<code>local</code>, upstream
+names, <code>all</code>), by calling the ordinary functions on each layer's KB and merging.
+Without upstreams it calls them once, unchanged. Two records are one work when
+they share a normalized DOI, arXiv id, OpenAlex id, or Semantic Scholar id.</p>
+<p>A person's state on an upstream's records goes through <code>layered.UpstreamState</code>
+into an <code>OverlayBackend</code>, keyed <code>&lt;layer&gt;/&lt;paper id&gt;</code>: the SQLite overlay for a
+shared KB, a server's backend when <code>kb.personal_backend</code> is set, and for a
+personal KB <code>FileOverlayBackend</code> (<code>fileoverlay.py</code>), which keeps
+<code>overlay/reading.json</code> (sorted keys) and <code>overlay/notes/&lt;layer&gt;/&lt;id&gt;.md</code> so
+they commit with the records. <code>mirrorcards.py</code> presents one mirror paper to the
+card stage as a read-only paper cache backend, which is how <code>copy</code> reuses its
+card. A server that hosts an upstream sets <code>kb.upstream_resolver</code> and no mirror
+is needed.</p>
+<h3 id="contributions">Contributions<a class="anchor" href="#contributions" title="Permanent link">#</a></h3>
+<p><code>contribute.py</code> is the sending side: it builds a payload from a paper record
+after <code>personal.strip_personal</code> (a fixed list of metadata fields and the card,
+rebuilt from the record with <code>mirrorcards.card_from_record</code>), or from a
+registry entry, and sends it to an upstream's server or files it into an
+upstream folder. <code>contributions.py</code> is the receiving side, the same on a
+server and in a folder: <code>sanitize</code> refuses personal state, unknown fields,
+bad ids, and oversized content, <code>file_contribution</code> files the proposal, and
+the two appliers approve it through intake, the card writer, the vocabulary,
+and the validation gate. The server keeps a <code>contributions</code> table for the
+queue and each contributor's status (<code>server/contrib.py</code>). Who sent what is
+in <code>.acadus-kb/contributions.json</code> on the sending side, and an accepted
+concept is mapped there after the next pull with <code>mappings.write_rows</code>.</p>
+<h3 id="vocabulary-mappings">Vocabulary mappings<a class="anchor" href="#vocabulary-mappings" title="Permanent link">#</a></h3>
+<p><code>mappings.py</code> keeps one JSON array per upstream in
+<code>registry/mappings/&lt;upstream&gt;.json</code>, with the field names of SSSOM
+(<code>subject_id</code>, <code>predicate_id</code>, <code>object_id</code>, <code>object_label</code>, <code>confidence</code>,
+<code>mapping_justification</code>, <code>author_id</code>, <code>mapping_date</code>) and <code>subject_type</code>
+(<code>concept</code> or <code>challenge</code>). Writers go through the Store and the validation
+gate like every other record, and <code>schema/mapping.schema.json</code> describes the
+file. A lexical match is written directly; a model suggestion is a <code>map-concept</code>
+proposal whose approval writes the row as <code>semapv:ManualMappingCuration</code> by the
+approver; a pull is followed by <code>reconcile</code>, which follows redirect stubs and
+files <code>remap</code> proposals. <code>layered.py</code> uses the rows to widen a search of an
+upstream with the terms of the entries mapped to it, to list a concept's
+<code>mappings</code> in <code>get</code>, and to let <code>neighbors</code> and <code>path</code> step between layers.
+See <a href="vocabulary.html">vocabulary.md</a>.</p>
+<h2 id="the-paper-cache">The paper cache<a class="anchor" href="#the-paper-cache" title="Permanent link">#</a></h2>
+<p>A cache record is keyed by the hash of a paper's text and the model-free card
+stage version, and holds the card (after the evidence check, before
+vocabulary resolution), the model, producer, and cost, the paper's metadata,
+and a MinHash fingerprint of the text; never the text. <code>papercache.py</code> has the
+record format, the near-hit description, and the <code>folder</code> backend; a backend
+implements <code>lookup_exact(text_hash, card_version)</code>, <code>candidates(card_version,
+work_ids, fingerprint, title, authors, year, jaccard_min, limit)</code>,
+<code>publish(record)</code>, and <code>stats()</code>. <code>reuse.py</code> is the card stage's side:
+<code>prepass</code> finds the papers that need no model call, <code>retain_card</code> keeps a
+paper's own card for a changed text, and <code>apply_reuse_card</code> is the proposal's
+applier. Everything that decides what to do with a hit (relation, quote
+survival, policy) runs in the knowledge base that asks. See
+<a href="paper-cache.html">paper-cache.md</a>.</p>
+<h2 id="the-validation-gate">The validation gate<a class="anchor" href="#the-validation-gate" title="Permanent link">#</a></h2>
+<p>Before any staged write lands, the validator checks: every record against
+its JSON schema; every link target exists; claim ids belong to their paper
+and claim links point at live claims; rendered sections match a fresh render
+from frontmatter; GENERATED blocks in concept and challenge files are intact;
+every quote of a changed paper is in its cached text; limitations are the
+sentinel or a sourced statement; and <code>human_reviewed</code> records are unchanged.
+A failure leaves the staged files under <code>.acadus-kb/staging/</code> and counts
+toward <code>validate.max_attempts</code>; <code>acadus-kb validate</code> resets the count when
+it passes.</p>
+<h2 id="the-index">The index<a class="anchor" href="#the-index" title="Permanent link">#</a></h2>
+<p><code>.acadus-kb/index.sqlite</code> is a function of the files. Tables: <code>nodes</code>,
+<code>edges</code>, <code>claims</code>, <code>authors</code>, <code>paper_authors</code>, <code>venues</code>, <code>external_refs</code>,
+<code>chunks</code> (full text cut at headings), and the FTS5 tables <code>nodes_fts</code> and
+<code>chunks_fts</code>. Every read command brings it up to date first; with nothing
+changed that check reads file metadata only. <a href="queries.html">queries.md</a> has
+the schema and SQL recipes.</p>
+<p>There are no embeddings. Search is lexical with registry aliases expanded;
+for semantic search over the PDFs, attach zotero-mcp next to the acadus-kb
+MCP server.</p>
+<h2 id="tools-and-ask">Tools and Ask<a class="anchor" href="#tools-and-ask" title="Permanent link">#</a></h2>
+<p>The read and write operations an agent can call are defined once in
+<code>tools.py</code>: each tool has a name, a description, a JSON input schema derived
+from its handler's signature, the handler <code>(kb, ctx, **args)</code>, a <code>writes</code>
+flag, and a minimum role. <code>ctx</code> carries the acting user. The MCP server
+(<code>mcp_server.py</code>) registers its tools from that registry, and so does the Ask
+harness (<code>agent.py</code>), a loop over a provider's <code>chat()</code> that runs the tools in
+process. <code>ask.py</code> chooses between the harness and <code>claude -p</code> and is shared by
+the web page and <code>acadus-kb ask</code>. See <a href="web-ui.html#ask">web-ui.md</a> and
+<a href="mcp.html">mcp.md</a>.</p>
+<h2 id="extensions">Extensions<a class="anchor" href="#extensions" title="Permanent link">#</a></h2>
+<p>An extension is an optional part of a knowledge base that lives outside the
+core: one <code>Extension</code> object (<code>extensions.py</code>) that names its record
+folders, schemas, validator checks, index tables, tools, proposal kinds, CLI
+command, sync hooks, and model stages. A separately installed Python package
+offers one through the entry point group <code>acadus_kb.extensions</code>; a knowledge
+base turns it on with <code>[extensions] enabled = ["name"]</code>. Every core seam reads
+the same object and only for an enabled extension: the tool list of the MCP
+server and of Ask (<code>tools.for_kb</code>), the proposal kinds, appliers, and the
+<code>kind</code> enum of the proposal schema, the validator, the folders a run commits
+(<code>team.owned_paths</code>) and the MCP resources, <code>get</code> on an id of the extension's
+kind, and the index.</p>
+<p>An extension may create tables named <code>&lt;name&gt;_...</code> in the index and write rows
+into <code>nodes</code>, <code>edges</code>, and <code>nodes_fts</code> with the node kinds it declares, so
+<code>search</code>, <code>neighbors</code>, and <code>path</code> reach its records unchanged. It records its
+own schema version in <code>meta</code> as <code>ext:&lt;name&gt;:schema_version</code>; a change rebuilds
+that extension's rows and nothing else. Its edges carry <code>source_paper</code> set to
+<code>&lt;name&gt;:&lt;record id&gt;</code>. Disabling an extension removes its rows and tables;
+its record folders stay on disk. An <code>after_index</code> hook runs after an index
+update that changed something, and an <code>after_sync</code> hook runs at the end of a
+sync and reports under <code>extensions.&lt;name&gt;</code> in the summary.</p>
+<p>An extension also declares its part of the web UI and the org server. Its JSON
+routes (<code>web_routes</code>, <code>WebRoute</code>s with paths relative to <code>/api/x/&lt;name&gt;</code> and a
+<code>role</code> each) are mounted by <code>serve web</code> for the extensions the KB enables when it starts, and
+under <code>/kb/&lt;slug&gt;/api/x/&lt;name&gt;/</code> on the org server for every installed
+extension, where a KB that does not enable it answers 404 after the role
+check. Its files (<code>web_assets_package</code>) are served at <code>/x/&lt;name&gt;/&lt;file&gt;</code>, and
+the page loads its <code>web_scripts</code>, which register views and rail entries
+through <code>AcadusExt.register</code> (<a href="web-ui.html#extension-views">web-ui.md</a>). On the
+server it can add tables named <code>x_&lt;name&gt;_...</code> (<code>server_tables</code>) with its own
+numbered <code>migrations</code>, recorded in <code>ext_migrations</code> and included in backups
+(<a href="server.html#extension-migrations">server.md</a>), and job kinds <code>&lt;name&gt;.&lt;kind&gt;</code>
+that run <code>acadus-kb &lt;name&gt; ...</code>. <code>on_enable(kb)</code>, if given, runs once when <code>extensions enable</code> turns the extension on, after the config edit and the copy of its assets, and returns a dict to report under <code>on_enable</code> (ideation uses it to give the knowledge base an id). <code>evidence_kinds</code> maps a kind of proposal evidence the extension owns to a check <code>(kb, store, item) -&gt; error or None</code>; the validator looks up evidence without a kind (or <code>paper</code>) as a paper, hands a registered kind to its extension, and refuses any other. <code>contribution_kinds</code> maps a name to a <code>ContributionKind</code> (<code>build</code>, <code>sanitize</code>, <code>file</code>, <code>kind</code>, <code>item</code>, <code>title</code>, and optional <code>followup</code> and <code>may(kb, actor, role, ref)</code>, the extension's own permission, which every sending path of the core asks before it builds anything but a plan) that adds a kind of contribution to the core's path: the extension's <code>contribute</code> command calls <code>contribute.contribute_extension</code>, the receiving side runs <code>contributions.sanitize</code> (personal state and size caps first, then the extension's own check, and only when the receiving KB enables it), and the extension files its own proposal kind, which only that path files. After a pull, <code>followup</code> runs for each contribution the upstream approved. <code>private_dirs</code> names record folders that are
+never MCP resources, never indexed, never committed (<code>.gitignore</code>d, left out of conversions' and imports' commits by name so they never depend on that file, and <code>validate</code> fails if git tracks them), and never in a snapshot. <code>server_routes</code>, routes outside
+a KB, is declared and not used yet.</p>
+<p>A knowledge base that enables nothing is unchanged: no extra file, index row,
+tool, proposal kind, or check, and no <code>meta</code> row. A broken extension (an
+import error, a name clash, a bad declaration) is listed by <code>doctor</code> and
+<code>acadus-kb extensions</code> and is otherwise skipped. One that fails while
+serving (an index hook, a validator, a sync hook, a getter) is reported
+for that knowledge base and never blocks reading or writing core records:
+its index work is rolled back alone, and its validator runs only when a
+change touches its own folders or proposal kinds.</p>
+<p>The first extension is <a href="ideation.html">ideation</a>, which ships in this
+distribution and registers through the same entry point group an outside
+package would use. It adds one record type, <code>ideas/&lt;id&gt;.md</code> (a question, idea,
+hypothesis, assumption, or decision with versions, a status, typed links, and
+quote-checked grounding on claims, papers, concepts, and challenges of this
+knowledge base or an upstream), index nodes of kind <code>idea</code> with edges for
+accepted local grounding. It also owns <code>sessions/</code> and <code>results/</code>, which are
+indexed (node kinds <code>session</code> and <code>result</code>), and the private <code>transcripts/</code>,
+which is not. Its own index tables are <code>ideation_ideas</code>, <code>ideation_versions</code>,
+<code>ideation_grounding</code>, <code>ideation_sessions</code>, and <code>ideation_results</code>, and it gives
+the knowledge base an id that results and contributions link to. It registers fourteen tools (five readers, of which Ask
+may call four, and nine for contributors, three of them paid), five proposal
+kinds, five model stages (<code>ideation.converse</code>, <code>ideation.extract</code>,
+<code>ideation.recheck</code>, <code>ideation.redact</code>, and <code>ideation.recap</code>), twenty <code>[ideation]</code>
+settings, thirty-five web routes, and the <code>acadus-kb ideation</code> command. It also
+adds a contribution kind (<code>idea</code>), an <code>after_sync</code> hook for the re-check, an
+<code>on_convert</code> hook for <code>kind set</code>, and a <code>strip_personal</code> hook for mirrors of a personal
+knowledge base. <a href="ideation.html">Ideation</a> has the details.</p>
+<h2 id="costs">Costs<a class="anchor" href="#costs" title="Permanent link">#</a></h2>
+<p>The card is the expensive call: about $0.25 per paper with Sonnet 5 at
+medium effort when measured for v1 (the defaults are now Sonnet 5.5 at high
+effort; <code>sync --plan</code> shows the current estimate), more for long papers (the input is capped at
+<code>card.max_input_tokens</code>, 60,000 by default, by keeping whole sections). The
+light calls (adjudication, completion, claim pairing) cost a few cents per
+sync. <code>sync --plan</code> estimates a run, calibrated against what earlier runs
+reported, and <code>--budget-usd</code> caps one.</p>
+    
+  </article>
+  <nav class="pager"><a href="getting-started.html"><span>previous</span>Getting started</a><a href="cli.html" style="text-align:right"><span>next</span>Commands</a></nav>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents: the skill and its installation#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html" aria-current="page"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Agents</b><span>docs/agents.md</span></div>
+    <h1 id="agents-the-skill-and-its-installation">Agents: the skill and its installation<a class="anchor" href="#agents-the-skill-and-its-installation" title="Permanent link">#</a></h1>
+<p>The MCP server gives an agent the tools; the <code>acadus-kb</code> skill tells it
+when to reach for them and how to answer with them. The skill lives in
+<a href="https://github.com/JetBrains-Research/acadus-kb/tree/main/skills/acadus-kb">skills/acadus-kb/</a> in the
+<a href="https://agentskills.io">Agent Skills</a> format, which Claude Code and Codex
+both read:</p>
+<pre><code>skills/acadus-kb/
+├── SKILL.md                 when to use the knowledge base, which tool answers what,
+│                            the citation format, what the agent may and may not write
+├── references/tools.md      every tool's arguments and result shape, every proposal patch
+├── references/sql.md        the index schema and query recipes
+└── agents/openai.yaml       display metadata for Codex
+</code></pre>
+<p>The skill triggers on questions about the user's own papers: what they say,
+which challenges are open, where they disagree, how two ideas connect, what
+to read next. It asks the agent to answer only from the tools, to cite claims
+as <code>[[&lt;paper_id&gt;#cN]]</code>, to flag evidence from abstract-only papers as thin,
+and to suggest (not run) commands that change the knowledge base.</p>
+<h2 id="install-with-acadus-kb">Install with acadus-kb<a class="anchor" href="#install-with-acadus-kb" title="Permanent link">#</a></h2>
+<p>From inside a knowledge base (or with <code>--kb</code>):</p>
+<pre><code class="language-sh">acadus-kb agent install claude                 # skill in ~/.claude/skills/acadus-kb, server in your user config
+acadus-kb agent install claude --scope project # skill in ./.claude/skills, server in ./.mcp.json
+acadus-kb agent install claude --scope local   # skill in ./.claude/skills, server for this directory only, in your own config
+acadus-kb agent install codex                  # skill in ~/.agents/skills/acadus-kb, server via codex mcp add
+acadus-kb agent install codex --scope project  # skill in ./.agents/skills (the server stays user-wide)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--scope user|project|local</code></td>
+<td>Where the skill and server go. <code>project</code> writes the knowledge base's absolute path into <code>./.mcp.json</code>, which is shared when committed; <code>local</code> keeps the server private to you and to this directory, which suits a knowledge base that belongs to one project</td>
+</tr>
+<tr>
+<td><code>--docker CONTAINER</code></td>
+<td>Register <code>docker exec -i CONTAINER acadus-kb --kb /kb serve mcp</code> instead of a local process</td>
+</tr>
+<tr>
+<td><code>--name NAME</code></td>
+<td>The server's name, to register several knowledge bases side by side (<code>acadus-kb-thesis</code>, <code>acadus-kb-team</code>)</td>
+</tr>
+<tr>
+<td><code>--read-only</code></td>
+<td><code>install</code> only: register the server as <code>serve mcp --read-only</code>, so the agent can read the knowledge base and cannot write to it or spend model budget (<a href="mcp.html#read-only-mode">mcp.md</a>). It suits an engine that cannot deny a tool by name</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Print the steps without doing them</td>
+</tr>
+</tbody>
+</table>
+<p><code>agent install</code> copies the skill and calls <code>claude mcp add</code> or <code>codex mcp
+add</code>; if the agent's CLI is not on <code>PATH</code>, it prints the command to run
+later. <code>agent uninstall claude|codex</code> removes both again. The registered
+command uses the Python that runs acadus-kb (<code>python -m acadus_kb</code>), so it
+keeps working whatever <code>PATH</code> the agent starts with.</p>
+<h2 id="install-as-a-claude-code-plugin">Install as a Claude Code plugin<a class="anchor" href="#install-as-a-claude-code-plugin" title="Permanent link">#</a></h2>
+<p>The repository is also a Claude Code plugin marketplace with one plugin,
+which bundles the skill and the MCP server:</p>
+<pre><code>/plugin marketplace add JetBrains-Research/acadus-kb
+/plugin install acadus-kb@acadus-kb
+</code></pre>
+<p>Claude Code asks for the knowledge base folder when the plugin is enabled.
+The plugin's server runs <code>acadus-kb serve mcp</code>, so <code>acadus-kb</code> must be on
+<code>PATH</code> (<code>uv tool install</code> puts it there). Since the repository is internal,
+adding the marketplace needs a GitHub login with access to the
+organization.</p>
+<h2 id="what-the-agent-can-change">What the agent can change<a class="anchor" href="#what-the-agent-can-change" title="Permanent link">#</a></h2>
+<p>Two tools write. <code>mark</code> sets a paper's reading status. <code>propose</code> files a
+proposal (a merge, an alias, a duplicate, a status change) in
+<code>proposals/open/</code>, where it waits for you on the web UI's Review page or in
+<code>acadus-kb proposals</code>. Nothing an agent does through the server changes a
+record's extracted content, and the skill tells it not to edit files in the
+knowledge base directly.</p>
+<h2 id="without-an-external-agent">Without an external agent<a class="anchor" href="#without-an-external-agent" title="Permanent link">#</a></h2>
+<p><code>acadus-kb ask "&lt;question&gt;"</code> and the web UI's Ask page run an agent of their
+own over the same tools, using the same system prompt (<code>prompts/ask.md</code>). With
+<code>provider.kind</code> set to <code>anthropic-sdk</code> or <code>openai-compatible</code> that agent is
+acadus-kb's harness, which needs no Claude CLI; with <code>claude-cli</code> it is
+<code>claude -p</code>. Both can only read: <code>mark</code> and <code>propose</code> are not offered to
+Ask. The tool names in the prompt (<code>search</code>, <code>get</code>, and the rest) are the
+registry's names for both engines. See <a href="web-ui.html#ask">web-ui.md</a> for the
+limits and <a href="cli.html">cli.md</a> for the command.</p>
+<p>An agent on another machine can attach to a knowledge base over HTTP; see
+<a href="mcp.html#over-http">mcp.md</a>.</p>
+<h2 id="other-agents">Other agents<a class="anchor" href="#other-agents" title="Permanent link">#</a></h2>
+<p>Any agent that reads Agent Skills can use the skill folder as is: copy
+<code>skills/acadus-kb</code> into its skills directory and register the server
+command from <a href="mcp.html">mcp.md</a>. Agents without skill support get the server's
+own instructions, which summarize the data model and the tools.</p>
+    
+  </article>
+  <nav class="pager"><a href="mcp.html"><span>previous</span>MCP server</a><a href="web-ui.html" style="text-align:right"><span>next</span>Web UI</a></nav>
+</main>
+</div>
+</body>
+</html>

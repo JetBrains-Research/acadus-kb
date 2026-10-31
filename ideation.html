@@ -1,0 +1,1387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideation#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html" aria-current="page"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Ideation</b><span>docs/ideation.md</span></div>
+    <h1 id="ideation">Ideation<a class="anchor" href="#ideation" title="Permanent link">#</a></h1>
+<p>Ideation keeps the questions, ideas, hypotheses, assumptions, and decisions of a research project next to the papers they come from. Each one is a record in the knowledge base with a stable id, a version history, a status, and links to the claims, papers, concepts, and challenges that support, contest, or extend it. It is an <a href="architecture.html#extensions">extension</a>: a knowledge base that does not turn it on has none of what this page describes.</p>
+<p>Machines suggest and a person decides. An agent can read ideas and file suggestions through MCP, and a person accepts or drops each suggestion in the CLI or the <a href="#in-the-web-ui">web UI</a>. What is checked, and when: every write through <code>acadus-kb</code> (a command, an accepted suggestion, a tool-filed proposal) confirms that a grounding quote occurs in its target's text, that links name real ideas, and that the version history only grows. An idea with no grounding says so. A person who edits a file by hand makes their own decision, and <code>acadus-kb ideation check</code> shows what no longer holds.</p>
+<h2 id="turning-it-on">Turning it on<a class="anchor" href="#turning-it-on" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb extensions enable ideation
+</code></pre>
+<p>This adds <code>ideation</code> to <code>[extensions] enabled</code> in <code>acadus-kb.toml</code>, copies the extension's schemas to <code>schema/ideation/</code> and its prompts to <code>prompts/ideation/</code>, adds <code>transcripts/</code> to <code>.gitignore</code>, writes a <a href="#ids-and-links">knowledge base id</a> when there is none, and rebuilds the index. After that this knowledge base has:</p>
+<ul>
+<li>the <code>acadus-kb ideation</code> command (<a href="cli.html#ideation">Commands</a>);</li>
+<li>fourteen <a href="#from-an-agent">tools</a> for MCP, of which four are offered to Ask;</li>
+<li>five <a href="#proposal-kinds">proposal kinds</a>;</li>
+<li>the record folders <code>ideas/</code>, <code>sessions/</code>, and <code>results/</code>, and the private folder <code>transcripts/</code> (<a href="#meeting-transcripts">Meeting transcripts</a>), which hold the extension's records once something is written.</li>
+</ul>
+<p><code>acadus-kb extensions disable ideation</code> removes the index rows and the tools again and leaves the record folders and the schema copies where they are.</p>
+<p>A knowledge base that enabled ideation before sessions existed gets the session schema and the conversation prompts with <code>acadus-kb update-assets</code>; until then the packaged copies are used and <code>doctor</code> warns about the missing ones. The same command adds <code>transcripts/</code> to <code>.gitignore</code> for a knowledge base that enabled ideation before <a href="#meeting-transcripts">meeting transcripts</a> existed.</p>
+<p>Ideation works in a knowledge base with no papers, concepts, or challenges. You can record and link ideas right away, and ground them later on your own papers or on an upstream's.</p>
+<h2 id="the-record">The record<a class="anchor" href="#the-record" title="Permanent link">#</a></h2>
+<p>An idea is <code>ideas/&lt;id&gt;.md</code>: YAML frontmatter, a body that is rendered from it, and a <code>## Notes</code> section that is yours.</p>
+<p>The id is <code>idea-</code>, the first words of the title (without stopwords, at most five), and six characters of a hash, for example <code>idea-trust-calibration-probe-k3x9q2</code>. It is fixed when the idea is created, so a later title change keeps it. Paper ids start with an author and a year, so the two cannot be confused. A version of an idea is cited as <code>&lt;id&gt;@&lt;n&gt;</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td><code>question</code>, <code>idea</code>, <code>hypothesis</code>, <code>assumption</code>, or <code>decision</code></td>
+</tr>
+<tr>
+<td><code>title</code>, <code>statement</code></td>
+<td>A short title (one line) and the full text. A statement cannot start a line with <code>##</code></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>draft</code>, <code>active</code>, <code>tested</code>, <code>revised</code>, or <code>abandoned</code>. People set it with <code>ideation status</code>; a machine can only propose a change (<code>ideation-status</code>)</td>
+</tr>
+<tr>
+<td><code>version</code>, <code>version_at</code>, <code>version_by</code>, <code>versions</code></td>
+<td>The current version and when and by whom it was written, and every earlier version's <code>version</code>, <code>type</code>, <code>statement</code>, <code>at</code>, and <code>by</code></td>
+</tr>
+<tr>
+<td><code>authors</code></td>
+<td><code>{id, name?, since?, how?}</code> entries, unique by <code>id</code>; an id is an email or a plain name, <code>since</code> is when they became an author, and <code>how</code> is <code>created</code>, <code>accepted</code>, <code>edited</code>, <code>contributed</code>, or <code>spoke</code>. Entries without <code>since</code> and <code>how</code> (older records) stay valid. See <a href="#sharing-and-roles">Sharing and roles</a></td>
+</tr>
+<tr>
+<td><code>created_at</code>, <code>created_by</code>, <code>updated_at</code>, <code>suggested_by</code></td>
+<td><code>suggested_by</code> is who filed the suggestion an idea came from (an agent, for example)</td>
+</tr>
+<tr>
+<td><code>grounding</code></td>
+<td>Links to claims, papers, concepts, and challenges, described below</td>
+</tr>
+<tr>
+<td><code>links</code></td>
+<td><code>{idea, relation, version?, layer?}</code> to another idea: <code>refines</code>, <code>derived-from</code>, <code>supersedes</code>, <code>depends-on</code>, or <code>contributed-as</code>. A link without <code>layer</code> points at an idea of this knowledge base. <code>layer</code> (the name of one of your upstreams) is allowed only with <code>contributed-as</code>, which says the same idea now also lives in that upstream (<a href="#contributing-an-idea">Contributing an idea</a>). <code>derived-from</code> is a fork of an idea here, and the <a href="#the-trajectory">trajectory</a> follows it; it leaves <code>contributed-as</code> out</td>
+</tr>
+<tr>
+<td><code>contributed_by</code>, <code>contributed_at</code>, <code>contributed_from</code></td>
+<td>Set on an idea that was created from another knowledge base's contribution: who sent it, when it was approved, and the sender's <code>acadus-kb:&lt;kb id&gt;/&lt;idea id&gt;@&lt;n&gt;</code></td>
+</tr>
+<tr>
+<td><code>sources</code></td>
+<td><code>{session, turns}</code> for the conversation an idea came from, when a suggestion names one (a conversation turn always does). In the index the idea has an edge to that session with the relation <code>from-session</code></td>
+</tr>
+</tbody>
+</table>
+<p>The body has four sections that come from the frontmatter alone (<code>## Statement</code>, <code>## Grounding</code>, <code>## Versions</code>, <code>## Links</code>) and your <code>## Notes</code>. The validator compares each machine-owned section with a fresh render, as it does for papers, so edit the frontmatter through the commands and write your own text under <code>## Notes</code>. Because the render never depends on other files, a change to a paper cannot make an idea's file drift.</p>
+<h3 id="versions">Versions<a class="anchor" href="#versions" title="Permanent link">#</a></h3>
+<p>The version is an integer that starts at 1. It increases when the statement or the type changes, and only then; the old statement, type, time, and author go into <code>versions</code> first. A change of title, status, links, authors, or notes does not make a new version. The reason: a run tests a claim, and the claim is the statement. <code>ideation edit</code> says whether the version moved. Someone who changes a statement becomes an author.</p>
+<p>A change becomes a new idea only when a person says so with <code>ideation fork</code>, which creates an idea with a <code>derived-from</code> link to the old one at its current version. The machine never decides this.</p>
+<h3 id="grounding">Grounding<a class="anchor" href="#grounding" title="Permanent link">#</a></h3>
+<p>A grounding entry has a <code>target</code> (a claim id, paper id, concept slug, or challenge slug; filing checks it against an id pattern, letters, digits, <code>.</code>, <code>_</code>, <code>-</code>, and <code>#c&lt;n&gt;</code> for a claim), a <code>layer</code> (<code>local</code>, or the name of an upstream), a <code>relation</code> (<code>supports</code>, <code>contests</code>, <code>extends</code>, or <code>about</code>), an <code>evidence</code> quote, an optional <code>location</code>, and a <code>state</code> (<code>suggested</code> or <code>accepted</code>).</p>
+<p>The quote must be text the target's record holds, checked by containment. The quote and each of the target's texts are normalized the way the card evidence check does (whitespace, case, quotes, dashes, ligatures), and the quote must occur inside one of them. Each text is tried on its own, texts are never joined, and there is no fuzzy match: a reworded quote does not hold. A quote needs at least 4 words and 20 characters. The target's texts are:</p>
+<ul>
+<li>for a claim, its text or its evidence quote;</li>
+<li>for a paper, any of its claim texts or quotes, the quotes of its concept and challenge links, or its summary;</li>
+<li>for a concept, its definition ("What it is") or the quote on any paper's link to it (other edges into a concept, such as a challenge's <code>about</code> or a related concept, carry no quote);</li>
+<li>for a challenge, its statement or any paper's stance quote on it.</li>
+</ul>
+<p>A slug that is both a concept and a challenge needs <code>target_kind</code> (<code>concept</code> or <code>challenge</code>) on the entry; without it the entry cannot be checked.</p>
+<p>For an upstream's record the check reads the mirror made by <code>acadus-kb pull</code> (on an org server, the upstream in place). A layer must be <code>local</code> or a configured upstream. If the upstream was never pulled (or is not available to you), <code>ideation ground</code> keeps the entry with a warning that it was not verified, and accepting an agent's suggestion for it waits, with an error, until the layer can be read. A target that does not exist in a layer that can be read is an error, and makes a suggestion obsolete.</p>
+<p>The check runs when an entry is added or changed: by <code>ideation ground</code>, when a suggestion is accepted, and by the validator for entries that are new in the file being written; links are checked the same way. An accepted entry records <code>accepted_by</code> and <code>accepted_at</code>, and one for the same target, layer, and relation is changed only with <code>ideation ground --replace</code> (an agent's suggestion never replaces it). A paper can change afterwards (a new card drops or rewords a claim, a pull brings a different upstream). Then the entry is <strong>stale</strong>: <code>ideation show</code> and <code>get</code> mark it <code>stale: true</code> with a reason, <code>ideation list --stale</code> and the <code>ideas</code> tool (<code>stale: true</code>) find such ideas, and nothing fails. The file is left as it was written. A read never fails for a layer: an upstream that was removed from the configuration, never pulled, or not available to you makes the entry <code>verified: false</code> with a reason. A link to an idea that has gone is marked <code>missing: true</code>. <code>acadus-kb ideation check [ID]</code> re-checks every accepted entry now and lists those that no longer hold, those that never did, and those that cannot be verified; it is free and changes nothing.</p>
+<p>An idea with no accepted grounding says so. <code>get</code> and <code>show</code> return <code>"grounding": []</code>, <code>"grounded": false</code>, and the note <code>No grounding yet.</code>, and the rendered body says <code>No grounding yet.</code> An idea is <code>grounded</code> when at least one accepted entry is not stale. If every accepted entry is stale the note is <code>Every accepted grounding entry is stale.</code></p>
+<p>An idea is a node of kind <code>idea</code> in the index. Accepted grounding on a record of this knowledge base and every idea link are edges when their target is in the index (a missing target is no edge, and the edge appears when the target does), so <code>search</code>, <code>neighbors</code>, and <code>path</code> reach ideas and walk from them into the literature. Suggested entries are not edges. Grounding on an upstream's record is listed by <code>get</code> with its layer, but is not an edge: the edge table has no layer, and that target is not a node here. The concept an idea is <em>about</em> is not a separate field; it is the idea's accepted grounding with the relation <code>about</code>, which is what <code>ideation list --about CONCEPT</code> and the <code>about</code> filter of <code>ideas</code> read (a sub-concept's ideas count for its parent).</p>
+<h2 id="suggestions-are-proposals">Suggestions are proposals<a class="anchor" href="#suggestions-are-proposals" title="Permanent link">#</a></h2>
+<p>An agent never creates an idea. <code>idea_suggest</code> files an <code>ideation-suggest</code> proposal, and <code>idea_ground</code> files an <code>ideation-ground</code> proposal. <code>ideation suggestions</code> lists what is waiting. A script or an agent without MCP files the same proposals from the command line with <code>ideation suggest</code>, <code>ideation propose-edit</code>, and <code>ideation propose-ground</code> (<a href="#from-the-command-line">From the command line</a>).</p>
+<h3 id="proposal-kinds">Proposal kinds<a class="anchor" href="#proposal-kinds" title="Permanent link">#</a></h3>
+<p>Ideation adds five proposal kinds. Each is prefixed with the extension's name, and each is known only to a knowledge base that enables ideation.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Required patch keys</th>
+<th>Filed by</th>
+<th>Accepting it</th>
+<th><code>propose</code> may file it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ideation-suggest</code></td>
+<td><code>type</code>, <code>title</code>, <code>statement</code></td>
+<td><code>idea_suggest</code> or <code>ideation suggest</code>, a conversation turn, a transcript extraction</td>
+<td>Creates the idea</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>ideation-ground</code></td>
+<td><code>idea_id</code>, <code>target</code>, <code>relation</code>, <code>evidence</code></td>
+<td><code>idea_ground</code> or <code>ideation propose-ground</code>, the re-check after a sync</td>
+<td>Adds an accepted grounding entry to the idea</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>ideation-status</code></td>
+<td><code>idea_id</code>, <code>status</code></td>
+<td>Recording a <a href="#results">result</a></td>
+<td>Sets the idea's status</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>ideation-edit</code></td>
+<td><code>idea_id</code>, <code>base_version</code>, <code>changes</code></td>
+<td><code>idea_edit</code> or <code>ideation propose-edit</code>, and the web route when a contributor edits an idea they do not author</td>
+<td>Applies the changes through the same operations as a direct edit</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>ideation-contribute</code></td>
+<td><code>contributor</code>, <code>extension</code>, <code>contribution</code>, <code>body</code></td>
+<td>The contribution path only (<a href="#contributing-an-idea">Contributing an idea</a>)</td>
+<td>Creates a new draft idea</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p><code>ideation suggestions</code> lists the open proposals of the first four kinds. An <code>ideation-contribute</code> proposal is decided from the core <code>proposals</code> command or the Review page, by a maintainer.</p>
+<ul>
+<li><code>ideation accept PROPOSAL_ID</code> creates the idea (you are its author, as is everyone who spoke the turns the suggestion cites, and the filer is recorded in <code>suggested_by</code>). With <code>--label</code>, <code>--statement</code>, or <code>--type</code> the edits are applied on top of the proposal and recorded in the decision as <code>applied.edits</code>. Grounding entries in a suggestion are accepted only if their quote passes the check; the others are dropped and listed in the decision (<code>grounding_dropped</code>).</li>
+<li><code>ideation drop PROPOSAL_ID</code> rejects it. As for every proposal, the same suggestion is not filed again after a rejection.</li>
+<li><code>acadus-kb proposals approve</code> and <code>reject</code> work on these proposals too, without edits.</li>
+<li><code>idea_edit</code> files an <code>ideation-edit</code> proposal: a change to an idea's statement, type, title, status, or links, written against the idea's current version. Anyone who edits an idea they do not author is in the same position as an agent: the change is filed, and an author or a maintainer accepts it (see <a href="#sharing-and-roles">Sharing and roles</a>).</li>
+<li><code>ideation-status</code> proposals (a status change) are filed by software, not by agents: recording a <a href="#results">result</a> files one when the result earns it. Approving one sets the status.</li>
+</ul>
+<h2 id="conversations">Conversations<a class="anchor" href="#conversations" title="Permanent link">#</a></h2>
+<p>A conversation is a <strong>session</strong>: <code>sessions/session-&lt;date&gt;-&lt;six characters&gt;.md</code>, for example <code>session-20261019-k3x9q2</code>. You talk, the assistant answers from the knowledge base, and the questions, ideas, hypotheses, assumptions, and decisions in what you said come back as suggestions you accept or drop. Nothing is created without you.</p>
+<pre><code class="language-sh">acadus-kb ideation session new --title &quot;Review latency&quot;
+acadus-kb ideation say SESSION_ID &quot;I think bots that triage pull requests cut review latency.&quot;
+acadus-kb ideation suggestions
+acadus-kb ideation accept PROPOSAL_ID
+acadus-kb ideation session show SESSION_ID
+</code></pre>
+<h3 id="the-session-record">The session record<a class="anchor" href="#the-session-record" title="Permanent link">#</a></h3>
+<p>The frontmatter holds <code>session_id</code>, <code>title</code>, <code>kind</code> (<code>chat</code>, <code>group</code>, or <code>transcript</code>), <code>status</code> (<code>closed</code>, written only when the session is closed), <code>participants</code>, <code>created_at</code>, <code>seed</code> (only when the session was started with one, see <a href="#seeding-a-session">Seeding a session</a>), <code>turns</code>, and <code>suggested</code>; a transcript session also has <code>consent</code> and <code>source</code>. A turn is <code>{n, speaker, text, at}</code> with <code>reply_to</code> (on an assistant turn, the person turn it answers), <code>kind</code> (<code>recap</code> for a <a href="#group-sessions">recap</a>), and <code>start</code> (seconds into a meeting, for a transcript) when they apply. The speaker is a person's id or <code>assistant</code>. <code>suggested</code> lists the ids of the proposals filed from the session. The body is the transcript rendered from the turns (each turn quoted, so nothing a person types can break the file's sections) followed by your own <code>## Notes</code>.</p>
+<p>Turns are <strong>append-only</strong>. Items cite turns by number, so a turn's number and text must stay what they were: the validator compares a written file with the file on disk and refuses a change to an earlier turn, a gap in the numbering, a removed turn, or a <code>suggested</code> list that shrinks. A correction is a new turn. A session is a node of kind <code>session</code> in the index: <code>search</code> finds words from its turns, <code>get</code> on its id returns the turns and the status of each suggestion (<code>open</code>, <code>accepted</code> with the idea it became, or <code>dropped</code>), and <code>sessions</code> lists them.</p>
+<p>A session is visible to every reader of the knowledge base. On a shared knowledge base <code>session new</code> says so. Private thinking belongs in a personal knowledge base that subscribes to the shared one.</p>
+<h3 id="seeding-a-session">Seeding a session<a class="anchor" href="#seeding-a-session" title="Permanent link">#</a></h3>
+<p>A session can start with an opening context that costs nothing: <code>acadus-kb ideation session new --seed TEXT|@FILE|@-</code> (<code>@FILE</code> reads a file, <code>@-</code> stdin), the optional <code>seed</code> argument of the tool <code>session_new</code>, or <code>seed</code> in the body of <code>POST /sessions</code>. No model is called, so a client such as the Acadus plugin's "Discuss this result" can start a conversation about a recorded result and put the result in front of the model before anyone says anything. <code>--seed-source REF</code> (<code>seed_source</code> in the tool and the route) says where the text came from, for example a result id.</p>
+<p>The seed is stored in the session's frontmatter as <code>seed: {text, source?, by, at}</code>, not as a turn. A turn has a number that items cite, a speaker, and usually a reply, and a seed has none of these: making it turn 1 would shift every number, put a person's words in the record that nobody said, and leave a turn with no reply for the machinery that pairs them (<code>reply_to</code>, the extraction, the recap). A field keeps the turn rules as they were, and a session without a seed has the same file, rendering, and prompt as before. The validator holds the seed fixed like the turns: it cannot change after the session is made. The text is trimmed and its line endings are normalized, like a turn's.</p>
+<ul>
+<li><strong>Limits.</strong> The text is at most <code>[ideation] max_seed_chars</code> characters (default 8000), cannot be empty, and cannot contain a line that starts with <code>##</code>, as a statement cannot. The source is one line of at most 200 characters and needs a seed. A seed that breaks a rule is refused with the reason and no session is made. A transcript session has no seed.</li>
+<li><strong>Where it shows.</strong> At the top of the session's transcript in the file, above the turns (quoted, like a turn), at the top of the session page, and as <code>frontmatter.seed</code> in <code>get</code> and <code>session show</code>. When an idea's trajectory names a seeded session, its <code>session</code> event has <code>seed_source</code>.</li>
+<li><strong>What the model sees.</strong> Every reply prompt begins with the seed, whatever <code>context_turns</code> says, followed by the turns and the new turn. The extraction gets it as <code>session_context</code>, which says what the turns are about and is not citable. A seed may mention ids (results, ideas, claims) as plain text; nothing links them, and the assistant can look them up with its tools.</li>
+<li><strong>Group and shared sessions</strong> take a seed the same way (<code>--group</code> with <code>--seed</code>), and the seed is visible to every reader, like the session.</li>
+</ul>
+<h3 id="a-turn">A turn<a class="anchor" href="#a-turn" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>Your turn is stored first</strong>, under the writer lock and through the validation gate, and the lock is released before any model is called. A turn does not hold the lock for the length of a model call, and nothing you said is lost when a call fails.</li>
+<li><strong>The reply</strong> comes from the same engines as Ask (<code>claude -p</code>, <code>codex exec</code>, or the harness over an API provider, as <code>web.ask_engine</code> picks). The assistant reads the knowledge base with the read tools over every layer, upstreams included, and with <code>ideas</code> and <code>sessions</code>. Its instructions (<code>prompts/ideation/converse.md</code>, copied into the knowledge base so you can edit them) ask it to draw out the five kinds of item, to say whether the knowledge base supports, contests, or extends each point and cite the claim ids in the <code>[[...]]</code> style, to say plainly when the knowledge base has nothing, and to keep replies short. It receives the session's <a href="#seeding-a-session">seed</a> if it has one, the session so far (the last <code>[ideation] context_turns</code> turns, most recent last), and your new turn. The reply is stored as an <code>assistant</code> turn in a second, short hold of the lock.</li>
+<li><strong>The extraction</strong> is a separate, structured call (<code>ideation.extract</code>): the model returns items <code>{type, label, statement, turns, grounding}</code> and code checks them (below). It sees your new turn, up to four turns before it, the reply, the ideas already recorded from this session, the suggestions still open, and a <strong>fact pack</strong>.</li>
+<li><strong>Costs.</strong> Both calls together are held to <code>[ideation] turn_budget_usd</code> (default <code>$0.50</code>) as far as each engine can enforce it. The harness (API providers) checks the spend after each model turn, so a final turn can overshoot the cap. <code>claude -p</code> gets the cap as <code>--max-budget-usd</code>. <code>codex exec</code> has no budget flag; it is limited only by <code>web.ask_max_turns</code> (tool calls) and <code>web.ask_timeout_s</code>, so its reply can cost more than the cap. Whatever the reply spent counts against the same cap: when it has reached it, or what is left cannot cover the extraction, the extraction is skipped and the result says so. Both calls are in a run log (<code>.acadus-kb/runs/</code>) with their cost, a failed reply included; the result reports the cost either way. On a hosted knowledge base the cap is also held to the server's <code>limits.ask_budget_usd</code>.</li>
+</ol>
+<p>The fact pack does not depend on the engine and is built by code, never from what a model says it read: every record the reply cites with <code>[[...]]</code> (found in every layer and read with <code>get</code>), and the top 8 results of a search over the words of your turn, in every layer. Records are keyed by layer, kind, and target, so a slug that is both a concept and a challenge is two records, and the grounding that is filed carries its <code>target_kind</code>. A layer whose search fails is skipped with a note that names it. The extraction is also told which suggestions of this session you dropped, and code skips an item with the same type and statement. Each record comes with the texts a quote may come from: a claim's text and quote, and for a paper, concept, or challenge the same texts <a href="#grounding">grounding</a> checks against.</p>
+<p><strong>One turn at a time.</strong> A second <code>say</code> in a session while a turn is running there is refused with "a turn is already in progress in this session" (a lock file per session under <code>.acadus-kb/ideation/locks/</code>, ignored when its process is gone). Other sessions are not affected. Each assistant turn records <code>reply_to</code>, the number of your turn it answers.</p>
+<p><strong>A paid reply is not thrown away.</strong> The reply is written under the lock, waiting up to <code>[ideation] reply_lock_wait_s</code> (default 120) for another writer to finish. If the lock is still held, the reply is kept in <code>.acadus-kb/ideation/pending/&lt;session&gt;.json</code> (derived state, outside git), returned with a note, and appended to the session, before anything else, by the next write to it (<code>say</code> or <code>session show</code>). A reply that ends with no text (the model stopped with nothing to say) is a failed reply: no assistant turn is stored and no extraction runs.</p>
+<p><strong>Limits.</strong> A turn is at most <code>[ideation] max_turn_chars</code> characters (default 8000); a longer one is refused with a message saying so, and meeting transcripts have their own path (<a href="#meeting-transcripts">Meeting transcripts</a>). Line endings in a turn are normalized to <code>\n</code>. <code>get</code> on a session returns each turn once, the last <code>[ideation] get_turns</code> (default 40) with <code>truncated</code> and <code>total_turns</code> when there are more; the whole record is the resource <code>kb://sessions/&lt;id&gt;.md</code>.</p>
+<p>Why two calls: the reply uses tools freely and streams; the extraction has to be a strict structured output that code can check. One call for both would weaken one of them.</p>
+<h3 id="what-is-checked-and-what-you-see">What is checked, and what you see<a class="anchor" href="#what-is-checked-and-what-you-see" title="Permanent link">#</a></h3>
+<p>Code drops:</p>
+<ul>
+<li>a grounding entry whose target is not in the fact pack (a wrong layer is corrected when the target is in the pack in exactly one layer);</li>
+<li>a grounding entry whose quote the target does not hold (the same containment check as <code>ideation ground</code>: at least 4 words and 20 characters, no fuzzy match);</li>
+<li>a whole item that cites a turn that is not one of your turns in this session (the assistant's turns, or turns that do not exist), or cites none.</li>
+</ul>
+<p>What survives is filed as an <code>ideation-suggest</code> proposal that names the session and turns, and its id is added to the session's <code>suggested</code>. The proposal machinery keeps a rejected proposal, so an item you dropped is not suggested again from the same turns, and one still open is not filed twice. An item with no surviving grounding is still suggested, and says "No grounding yet." once accepted. The result of <code>say</code> lists what was filed, and what was dropped and why, plus notes such as a skipped extraction. The session file does not record the drops; the web page keeps what was filed and what was dropped or skipped, with the reasons, for each turn in <code>.acadus-kb/ideation/turns/&lt;session&gt;.json</code> (derived state outside git, so a turn made on another machine has none). Notes and error text, which can carry a provider's or a layer's exception message, are in the result and the live stream only.</p>
+<p>Failures never take the command down. If the reply fails, no assistant turn is stored and the error is returned; your turn stays. If the extraction fails, the reply is kept and a note says so.</p>
+<p><code>say --plan</code> prints the estimated cost and the size of the fact pack (the search part; the records the reply will cite are added after it), calls no model, and stores nothing.</p>
+<h3 id="sessions-for-agents">Sessions for agents<a class="anchor" href="#sessions-for-agents" title="Permanent link">#</a></h3>
+<p><code>session_say(session, text)</code> runs a whole turn for the acting user, so an agent can converse on a person's behalf when it holds a contributor token; <code>session_new(label, group?)</code> starts a session, and <code>session_recap(session, plan?)</code> writes a <a href="#group-sessions">recap</a>. <code>sessions(limit)</code> lists sessions and <code>get</code> on a session id returns its turns and the status of each suggestion. <code>session_say</code> is not offered to Ask, which is read-only.</p>
+<h3 id="re-checking-when-papers-arrive">Re-checking when papers arrive<a class="anchor" href="#re-checking-when-papers-arrive" title="Permanent link">#</a></h3>
+<p>When a sync brings new papers, an <code>after_sync</code> hook looks for ideas they may bear on. It pairs each active or draft idea's statement with the claims of the new papers by words (an FTS5 match, at least two shared significant terms, at most 20 pairs per sync) and lists the pairs in the sync summary as <code>extensions.ideation.recheck_candidates</code>. That costs nothing.</p>
+<p>With <code>[ideation] recheck = true</code>, the light model also judges each pair, in batches of up to 10 (<code>ideation.recheck</code>): supports, contests, extends, or none, with a quote from the claim. Code checks the quote against the claim and files an <code>ideation-ground</code> proposal (<code>created_by: "ideation-recheck"</code>) for each judgment that holds; you accept or drop those like any other. The re-check stops when it has spent <code>[ideation] recheck_budget_usd</code> (default <code>$0.25</code>) in one sync.</p>
+<h2 id="group-sessions">Group sessions<a class="anchor" href="#group-sessions" title="Permanent link">#</a></h2>
+<p>A group session (<code>kind: group</code>) is a conversation a whole team has in one shared knowledge base, across days. <code>acadus-kb ideation session new --group</code> (or <code>kind: "group"</code> on <code>POST /sessions</code>, or <code>session_new</code> with <code>group</code>) makes one, and a personal knowledge base refuses it, since a group session needs a shared knowledge base (<code>acadus-kb kind set shared</code>).</p>
+<p><img alt="A group session with two speakers, a recap, and private notes" src="images/ideation-group.png" /></p>
+<p><strong>Who may speak.</strong> On a shared knowledge base, any contributor may speak in a group session, and only the person who started a chat session (and the maintainers) may speak in it; start a group session to think together. Readers read. The turns are stored under each person's own address, and the people who spoke decide the suggestions that came out of the conversation, as in <a href="#sharing-and-roles">Sharing and roles</a>.</p>
+<p><strong>One turn at a time.</strong> A turn holds the session's turn lock from the person's words to the end of the extraction, and so does a recap and a transcript extraction (<code>what: extract</code>). The lock is stale only when its process is gone or when it is older than the whole turn's time limit written into it: the Ask timeout, plus the extraction's <code>[ideation] extract_timeout_s</code> for each attempt of its call, plus a minute (a recap's is its own <code>recap_timeout_s</code>; an extraction's is that call once per batch). Only the holder whose token is in the lock file releases it, so a holder that was taken over never deletes the new holder's lock. A second turn, or a recap, in the same session is refused with "a turn is already in progress" until the first ends. While it runs, <code>GET /sessions/&lt;id&gt;</code> reports <code>in_progress: {by, since, what}</code> (<code>false</code> when nobody is speaking) and the page shows "Ada is speaking". A recap names no one (<code>what: recap</code>, <code>by: null</code>). <code>session show</code> says the same. Closing waits for a running turn: a turn either started before the close and finishes, or starts after it and is refused. In a shared knowledge base the reply of a turn runs with no user, so private notes and reading state never reach it, and so never reach the session record every reader sees.</p>
+<p><strong>Polling.</strong> Live streaming of other people's turns is not built. The session page asks <code>GET /sessions/&lt;id&gt;/state</code> (the number of turns, <code>in_progress</code>, <code>closed</code>, and a digest of the suggestions' states and the turns' recorded drops) every 15 seconds while it is open and the tab is visible, and every 3 seconds while someone is speaking (for the first two minutes of one turn, then every 15 again). It fetches the whole session only when those numbers differ from what it drew, and draws new turns, suggestion states, and who is speaking in place. The Say box and your private notes are never redrawn, never disabled (only the Say button is, with the reason beside it), and any redraw of the page keeps what you had typed in both. An open "Edit and accept" form holds the redraw of the thread until you close it. Leaving the page or hiding the tab stops the looking. An answer of 401, 403, or 404 stops it with the reason ("Your sign-in expired", "You no longer have access to this session", "This session no longer exists"); other errors slow it down. Nothing is pushed from the server.</p>
+<p><strong>Recaps.</strong> <code>acadus-kb ideation session recap SESSION [--plan] [--user EMAIL]</code>, the MCP tool <code>session_recap</code> (contributor), and the Recap button write a short "where we are": what the group has been working out, settled, left open, and said it would do next. One structured model call (<code>ideation.recap</code>) reads the last <code>[ideation] context_turns</code> turns (the last 20 when that is 0), the text of the last recap, and the ideas accepted from the session, and answers with text that cites turns as <code>[[turn:N]]</code>. Code keeps a citation only for a turn in the window the model was given (a combined <code>[[turn:3, 4]]</code> becomes one link per turn) and says how many it removed. A bad <code>recap_budget_usd</code> or <code>context_turns</code> is an error that names the key. A published transcript takes a recap like any session (and nothing else), and its publisher can close it. The text is stored as an assistant turn with <code>kind: "recap"</code>, so it is part of the record and the history. The page draws recap turns apart and links each <code>[[turn:N]]</code> to its turn.</p>
+<p>A recap is never automatic. It costs one call, held to <code>[ideation] recap_budget_usd</code> (default <code>$0.10</code>, and on a hosted knowledge base to <code>limits.ask_budget_usd</code>); a call the budget cannot cover is not made, and nothing is stored. <code>--plan</code> (or <code>"plan": true</code>) prints what would be read and the estimate without calling a model. A closed session takes no recap.</p>
+<p><strong>Private notes.</strong> Each person can keep notes of their own on a session, in a shared knowledge base. They live in the per-person state the core keeps for papers (the overlay: <code>overlay/personal.sqlite</code> for a folder, the server's database on the org server), keyed by the session id, and never in the session file, the index, a snapshot, a git commit, an export, the audit log, or another person's view. <code>PUT /sessions/&lt;id&gt;/my-notes</code> with <code>{"text": ...}</code> sets them (any role that can read the knowledge base may keep their own; empty text clears them), and <code>GET /sessions/&lt;id&gt;</code>, <code>get</code> on the session id, and <code>session show</code> return the acting person's own as <code>my_notes</code>. The session's <code>## Notes</code> stays the group's. In a personal knowledge base the <code>## Notes</code> are already yours, so private notes are not offered there. <code>kind set shared</code> moves a session's <code>## Notes</code> into the owner's overlay (and <code>kind set personal --from-user</code> brings them back, byte for byte when the record's Notes are still empty, else appended under a line saying whose they were), through the extension hook <code>on_convert</code>; the result lists them under <code>extensions.ideation</code>.</p>
+<p><strong>Closing.</strong> <code>acadus-kb ideation session close SESSION</code> and <code>reopen</code> (and <code>POST /sessions/&lt;id&gt;/close</code> and <code>/reopen</code>) are for a maintainer, the person who started the session, whoever spoke first in it (an unnamed speaker of a transcript never counts), or a transcript's publisher. A closed session has <code>status: closed</code> in its record (the key is absent when open) and takes no new turns or recaps on any surface; its suggestions can still be accepted and dropped.</p>
+<h2 id="meeting-transcripts">Meeting transcripts<a class="anchor" href="#meeting-transcripts" title="Permanent link">#</a></h2>
+<p>A recorded meeting can become a session, so what the group said is searchable, citable, and a source of suggestions like a conversation is. A transcript passes a person's review before it reaches the records.</p>
+<h3 id="where-a-transcript-lives-and-why">Where a transcript lives, and why<a class="anchor" href="#where-a-transcript-lives-and-why" title="Permanent link">#</a></h3>
+<p><code>acadus-kb ideation transcript import FILE</code> reads a WebVTT (Zoom and Teams style, with <code>&lt;v Name&gt;</code> voice tags or <code>Name:</code> prefixes), SRT, plain text (<code>Name: text</code> lines, optionally starting with a time stamp), or JSON (a list of <code>{speaker, text, start?, end?}</code>) file and writes <code>transcripts/&lt;id&gt;/raw.&lt;ext&gt;</code> and <code>transcripts/&lt;id&gt;/review.json</code>, with an id like <code>transcript-20261019-k3x9q2</code>. Consecutive cues of one speaker become one turn, and a turn keeps its start time when the format has one. The folder is a <strong>private folder</strong> of the extension: <code>extensions enable</code> adds <code>transcripts/</code> to <code>.gitignore</code>, git never tracks it (<code>validate</code> fails when it does), no index row, snapshot, git export, MCP resource, or core route holds it, and the importing command publishes nothing. Committing is publishing to every reader of the knowledge base and its history, so the commit comes after a person has read and cut the transcript.</p>
+<p>Import a transcript into a personal knowledge base when only you were in the meeting, or when everyone who was agreed. Import it into a group's knowledge base only when the group agreed to keep its meetings there. <code>transcript discard</code> deletes the folder.</p>
+<p>A knowledge base that enabled ideation before <code>transcripts/</code> was a private folder has no <code>.gitignore</code> line for it. <code>doctor</code> warns, <code>acadus-kb update-assets</code> adds the line, and <code>transcript import</code> adds it too before it writes anything (<code>transcripts</code>, <code>transcripts/</code>, <code>/transcripts</code>, and <code>/transcripts/</code> count as the same line), so a missing line never leaves a transcript where <code>git add -A</code> can reach it.</p>
+<p><code>[ideation] transcript_max_mb</code> (default <code>5</code>) caps the file and <code>transcript_max_turns</code> (default <code>5000</code>) caps the turns; a larger file is refused with the numbers. A run of cues by one speaker that is longer than <code>transcript_max_turn_chars</code> (default <code>20000</code>) becomes several turns of that speaker, cut after a sentence end or at whitespace.</p>
+<p>What the import notes about the file, it says in its result: a start or end time that is not a number of at least 0 (or an end before its start) is left out of that turn, and a JSON speaker that is a number or a boolean (<code>0</code>, <code>1</code>, <code>true</code>) is read as the text "0", "1", "true". Only a missing or empty speaker is "(no speaker)". The title is "Meeting on <date of import>" unless <code>--title</code> gives one; it is never the file's name, which often names a person or a customer.</p>
+<h3 id="review">Review<a class="anchor" href="#review" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>Speakers.</strong> Each label found in the file maps to a person (<code>transcript map ID LABEL EMAIL</code>, or a name you give), to <code>external</code>, or to <code>unknown</code>. On a shared knowledge base use the sign-in email, since that is how people are recognised. Publishing needs every label mapped and names the ones that are not.</li>
+<li><strong>Redactions.</strong> <code>transcript show ID</code> prints the title and the turns with their labels and the redactions applied as <code>[redacted]</code>, and the suggested redactions with ids. Suggestions are deterministic, computed over the title (turn 0) and every turn, and recomputed whenever the mapping changes. The kinds:</li>
+<li><code>email</code>: an email address;</li>
+<li><code>phone</code>: a number that starts with <code>+</code> (8 to 15 digits, or 9 to 15 written with no separators), starts with <code>0</code> (9 to 15 digits with no separators, 7 to 15 with them), or has a separator pattern typical of phones (<code>555 123 4567</code>, <code>(555) 123-4567</code>); dates, clock times, and plain digit runs without a leading <code>+</code> or <code>0</code> are left alone;</li>
+<li><code>iban</code>: an IBAN (two capital letters, two check digits, groups of four, and a valid mod 97 check), which takes the place of the phone number its digits would otherwise suggest;</li>
+<li><code>url</code>: a URL of any scheme that carries <code>user:password@</code>, or a query parameter whose name contains <code>token</code>, <code>key</code>, <code>secret</code>, <code>signature</code>, <code>sig</code>, <code>password</code>, <code>auth</code>, or <code>credential</code>;</li>
+<li><code>external-name</code>: the label of each speaker mapped to <code>external</code> without its parenthesised part, and each word of it of two letters or more; a word that is capitalized in the label matches only capitalized (so "Will" does not match "will"), and a generic label such as <code>Speaker 2</code> stands for nobody;</li>
+<li><code>external-org</code>: a name in parentheses in such a label, usually the organisation (<code>Jane Roe (Acme)</code>), and each word of it, with the same case rule.</li>
+</ol>
+<p>The patterns are linear in the length of the text (bounded quantifiers, and a bounded scan around each <code>@</code> for emails), so a long turn does not slow the page. Nothing is cut until you accept it, and <strong>every suggestion has to be decided before publishing</strong>: <code>transcript redact ID --accept SUGGESTION_ID</code> or <code>--ignore SUGGESTION_ID</code>, or <code>--accept-all-like SUGGESTION_ID</code> and <code>--ignore-all-like SUGGESTION_ID</code> for every pending suggestion with the same text and kind (all the occurrences of one name or address). Publishing refuses while any is pending and names the count and the first ids. You can also redact any span yourself, <code>--turn N --span START:END</code> (character offsets; the whole text without <code>--span</code>; turn 0 is the title), <code>--drop-turn N</code> (the turn leaves the session), and <code>--undo ID</code>. A suggestion counts as covered when the union of the accepted spans covers it. With <code>[ideation] transcript_redact_model = true</code>, <code>transcript suggest-redactions ID --model</code> also asks the light model (<code>ideation.redact</code>) for spans such as private remarks. It only adds suggestions, never applies one, and sends the transcript to the model provider with your accepted redactions applied and dropped turns left out (anything you have not redacted yet is sent), which is why it is off by default; <code>--plan</code> shows the batches and the estimated cost first.
+3. <strong>Publish.</strong> <code>transcript publish ID --participants-agreed</code> writes the session, with the title as redacted. <code>--title</code> at publish sets a new title, which is then reviewed like the first. The flag says that the people in the meeting agreed to the transcript being kept in this knowledge base; the knowledge base cannot know, so the person publishing says so and the record keeps who did.</p>
+<p>On a shared knowledge base, importing needs the contributor role, and only the person who imported a transcript and the maintainers can review, publish, or discard it. Readers see nothing of it. On a personal knowledge base its owner does everything.</p>
+<h3 id="the-published-session">The published session<a class="anchor" href="#the-published-session" title="Permanent link">#</a></h3>
+<p>A session of <code>kind: transcript</code>, from the reviewed turns: redactions applied (a span becomes <code>[redacted]</code>), dropped turns removed and the rest numbered from 1, each turn with its <code>start</code> (seconds from the start of the recording) when known. Speakers come from the mapping: a person's id, <code>external-1</code>, <code>external-2</code>, and so on for labels mapped to <code>external</code> (numbered by first appearance among the turns that are not dropped, the same numbers the review page shows), and <code>unknown</code>. The original labels of external speakers are not recorded anywhere in the session. <code>participants</code> are the mapped people. Two more frontmatter fields say where it came from:</p>
+<pre><code class="language-yaml">consent:
+  by: roham@example.org
+  at: 2026-10-19T14:02:11Z
+source:
+  format: vtt
+  imported_at: 2026-10-19T13:40:02Z
+  imported_by: roham@example.org
+  mapped_by: roham@example.org
+  redactions: 6
+  dropped_turns: 1
+</code></pre>
+<p>The speakers of a transcript are names the importer mapped, not people who took part here, so being named in one grants no say over what came out of it: the suggestions drawn from a published transcript are decided by the person who published it (<code>consent.by</code>) and the maintainers, and its notes are the maintainers'. A mapped speaker still becomes an author when a suggestion citing their turns is accepted, because attribution is the point; the mapping is the importer's statement, recorded as <code>source.mapped_by</code>. The raw folder is deleted after publishing unless you pass <code>--keep-raw</code>. A transcript session takes no new turns and <code>say</code> refuses it; its <code>## Notes</code> stay editable. The session page says "From a meeting transcript" with who agreed and when. External and unknown speakers can be cited by a suggestion, but they never become authors of an idea (<a href="#authors">Authors</a>).</p>
+<h3 id="drawing-ideas-out-of-a-transcript">Drawing ideas out of a transcript<a class="anchor" href="#drawing-ideas-out-of-a-transcript" title="Permanent link">#</a></h3>
+<p>Extraction takes the session's turn lock for the whole run: a turn or a recap in progress refuses it with "a turn is already in progress", and two extractions cannot both pay for the same batches. A closed session takes none. A recap stored in the transcript session is the assistant's summary and is never part of a batch.</p>
+<p><code>transcript extract SESSION</code> runs the extraction stage (<code>ideation.extract</code>) over batches of turns (<code>[ideation] transcript_batch_turns</code>, default <code>30</code>, each batch overlapping the one before by 3 turns), with no reply calls. Each batch gets a fact pack from a search over its own text, and what comes back goes through the same checks as a conversation turn: a quote the record does not hold is dropped, an item that cites no turn or a turn that does not exist is dropped, and a suggestion a person dropped earlier is never filed again. The survivors are <code>ideation-suggest</code> proposals that cite their turns and are listed on the session. Accepting one makes the speakers of the cited turns authors, except external and unknown ones. <code>--plan</code> uses the estimator the budget gate uses, so <code>fits_budget: true</code> means no batch is refused for budget when each costs what was estimated. The run is capped by <code>--budget-usd</code> (default <code>[ideation] transcript_budget_usd</code>, <code>$2</code>, and the server's ceiling on a hosted knowledge base); a batch the rest of the budget cannot cover is not started. <code>--plan</code> lists the batches and the estimated cost and calls nothing. Run the plan first to see the number of batches and the estimated cost.</p>
+<p>An agent has two tools for this and no more. <code>transcripts</code> lists what waits for review (id, title, state, and counts, never text) and <code>transcript_extract</code> files suggestions from a published transcript. There is no tool to import, map, redact, or publish, and none returns raw transcript text: those steps put a person between a recording and everyone who can read the knowledge base, and an agent that read raw meeting text or decided who agreed would remove that person.</p>
+<h3 id="in-the-web-ui">In the web UI<a class="anchor" href="#in-the-web-ui" title="Permanent link">#</a></h3>
+<p><strong>Meeting transcripts</strong> (<code>#/x/ideation/transcripts</code>, linked from Sessions) lists the unpublished transcripts you may review and takes an upload (the <code>POST /api/x/ideation/transcripts</code> upload route, contributor role). The review page (<code>#/x/ideation/transcript/&lt;id&gt;</code>) has the speaker mapping controls, the suggested redactions with <strong>Redact it</strong> and <strong>Keep it</strong>, the turns (select text and press <strong>Redact selection</strong>, or redact or drop a whole turn; cut text is struck through and suggestions are highlighted), and the publish form with the agreement checkbox. The routes are in the <a href="#roles-in-the-web-ui">table below</a>; all are at the contributor role, and the importer-or-maintainer rule is enforced inside the operations.</p>
+<p><img alt="The review page of a meeting transcript" src="images/ideation-transcript.png" /></p>
+<h2 id="sharing-and-roles">Sharing and roles<a class="anchor" href="#sharing-and-roles" title="Permanent link">#</a></h2>
+<p>A <strong>personal</strong> knowledge base holds one person's ideas, and that person does everything. A <strong>shared</strong> knowledge base (on the org server or in a shared folder) holds a group's ideas, and its roles decide who changes what. An ideation-only personal knowledge base can subscribe to a group's knowledge base as an upstream and read it through layers.</p>
+<p>One function, <code>may(kb, actor, role, action, idea=None, proposal=None)</code> in <code>acadus_kb.ideation.sharing</code>, decides every write. The CLI, the MCP tools, and the web routes all ask it, and it returns whether the action is allowed and, if not, a reason in a sentence. Where the role comes from:</p>
+<table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Org server, web routes and hosted MCP</td>
+<td>The signed-in person's role on the knowledge base</td>
+</tr>
+<tr>
+<td>Local web app (<code>serve web</code>) and the <code>acadus-kb</code> command line on a folder</td>
+<td>None: the person acting may do everything, as on a personal knowledge base. A folder that several people share through git has no server to tell their roles apart, so each of them is treated as a maintainer; use the org server when roles matter</td>
+</tr>
+<tr>
+<td>A turn started from the web</td>
+<td>The signed-in person, checked before the turn starts</td>
+</tr>
+</tbody>
+</table>
+<p>On a shared knowledge base with a role:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>reader</th>
+<th>contributor</th>
+<th>maintainer, owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Read ideas, sessions, results, open proposals</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Create ideas, start sessions, speak in sessions, fork an idea</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Record a result on an idea (<code>result add</code>, <code>result_record</code>)</td>
+<td>no</td>
+<td>yes, on any idea (the authors still decide the status it proposes)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Edit a session's notes</td>
+<td>no</td>
+<td>people who spoke in it (nobody in a published transcript)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>ideation authors map</code></td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Edit an idea (statement, type, title, status, links)</td>
+<td>no</td>
+<td>their own ideas; for others, an <code>ideation-edit</code> proposal is filed instead</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Add or remove grounding, edit notes</td>
+<td>no</td>
+<td>their own ideas only</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Contribute an idea to an upstream (<code>ideation contribute</code>, <code>idea_contribute</code>, the idea page)</td>
+<td>no</td>
+<td>their own ideas only</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Decide an <code>ideation-contribute</code> proposal (an idea another knowledge base sent)</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Accept or drop an <code>ideation-suggest</code> that its session lists</td>
+<td>no</td>
+<td>whoever spoke a person turn numbered at or before the last turn it cites (speaking later grants nothing); in a published transcript, only the person who published it</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Accept or drop an <code>ideation-suggest</code> with no session, or one its session does not list</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Accept or drop <code>ideation-ground</code>, <code>ideation-edit</code>, <code>ideation-status</code></td>
+<td>no</td>
+<td>the idea's authors</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Drop (withdraw) your own <code>ideation-suggest</code> or <code>ideation-edit</code></td>
+<td>no</td>
+<td>yes; the decision says "withdrawn by <you>"</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>proposals approve</code> and <code>reject</code>, and the Review page's Approve and Reject</td>
+<td>no</td>
+<td>no</td>
+<td>yes (unchanged)</td>
+</tr>
+</tbody>
+</table>
+<p>"Their own ideas" means ideas where they are listed as an author. A person's <code>ideation-edit</code> proposal can be decided by an author or a maintainer, never by the person who filed it unless they are one. The assistant never counts as a speaker. A suggestion belongs to a session only when the session lists it in <code>suggested</code>; <code>idea_suggest</code> and <code>propose</code> with a <code>session</code> must cite turns the acting person spoke and then add the suggestion to that list, so nobody can attach a suggestion to a conversation they were not in. A personal knowledge base, or one with no role, allows everything to the person acting. Forking an idea creates a new idea that the forker authors and leaves the original untouched, so a contributor may fork any idea.</p>
+<p>When a contributor edits, sets the status of, or links an idea they do not author, the web route refuses the direct change and files an <code>ideation-edit</code> proposal in its place (the CLI knows no role, so it never reaches this); the answer is <code>{"status": "filed", "proposal": ..., "note": ...}</code> and the note says so. Grounding and notes on someone else's idea are refused with the reason (an agent can still file <code>idea_ground</code>). The MCP tool <code>idea_edit</code> always files, whoever calls it, since an agent never changes an idea.</p>
+<p>The <code>ideation-edit</code> patch is <code>{idea_id, base_version, base, changes}</code> where <code>base</code> holds the current value of every field the change touches (<code>statement</code>, <code>type</code>, <code>title</code>, <code>status</code>, <code>links</code>) and <code>changes</code> holds any of <code>statement</code>, <code>type</code>, <code>title</code>, <code>status</code>, <code>add_links</code> (<code>{idea, relation, version?}</code>), and <code>remove_links</code> (<code>{idea, relation?}</code>). The idea's page shows open ones under "Proposed changes" with Accept and Drop for those who may decide them, and the Review page shows them too. Accepting applies the changes through the same operations as a direct edit, so the version rules hold. Accepting is <code>obsolete</code>, with a note naming the fields, when any of those base values has changed since (for the statement and type that includes a later version), and the idea page marks such a proposal as out of date. Filing refuses what accepting would refuse: a link to a missing idea or to the idea itself, a link to remove that is not there, and a change that changes nothing. The proposer becomes an author (<code>how: edited</code>). A proposal whose filer is not a person (<code>mcp</code>, <code>ask</code>, <code>pipeline</code>, <code>ideation-extract</code>, <code>ideation-recheck</code>, or any name without <code>@</code> that the knowledge base does not know) never makes an author: the person who accepts becomes the version's <code>by</code> and an author, and the source is kept as <code>suggested_by</code> (suggestions) or <code>proposed_by</code> in the decision (edits).</p>
+<h3 id="from-a-folder-to-the-server">From a folder to the server<a class="anchor" href="#from-a-folder-to-the-server" title="Permanent link">#</a></h3>
+<p>On a folder (the CLI, the local web app) no identity is checked, so every id recorded in a record is what its writer declared with <code>--user</code>, <code>ACADUS_USER</code>, or the repository's git email. Before hosting the folder on the org server, map each declared id to the person's sign-in email:</p>
+<pre><code class="language-sh">acadus-kb ideation authors map ada ada@example.org --plan   # counts what would change, writes nothing
+acadus-kb ideation authors map ada ada@example.org
+</code></pre>
+<p>It rewrites, through the validation gate, every place a person is recorded, and prints how many records changed by kind:</p>
+<ul>
+<li>ideas: the <code>authors</code> entries (kept once when the new id is already there), the versions' <code>by</code>, <code>version_by</code>, <code>created_by</code>, <code>suggested_by</code>, <code>contributed_by</code>, and the <code>accepted_by</code> of grounding;</li>
+<li>sessions: the <code>participants</code> and the <code>speaker</code> of every turn, a transcript's <code>consent.by</code> (its publisher), and its <code>source.imported_by</code> and <code>source.mapped_by</code>;</li>
+<li>results: the <code>authors</code> and <code>created_by</code>;</li>
+<li>proposals, open and resolved: <code>created_by</code>, and a resolved proposal's <code>decision.by</code> when it has one (free text in a decision's note is left as written);</li>
+<li>pending transcripts in the private <code>transcripts/</code> folder: each <code>review.json</code>'s <code>imported_by</code>, the person ids in its speaker <code>mapping</code>, the <code>by</code> of each redaction, and <code>published.by</code>.</li>
+</ul>
+<p>It matches the old id without regard to case. It changes only who is named: statements, versions, and what turns said are untouched, and the validator accepts a changed <code>by</code> or speaker for that reason. It is a maintainer's command (a folder counts as one).</p>
+<h3 id="authors">Authors<a class="anchor" href="#authors" title="Permanent link">#</a></h3>
+<p>Every author carries <code>since</code> and <code>how</code>. The person who writes an idea down is <code>created</code>. Accepting a suggestion makes the acceptor an author (<code>accepted</code>) and also every person who spoke one of the turns the suggestion cites (<code>spoke</code>); a person who is both is listed once, as <code>spoke</code>. An accepted edit proposal adds its proposer (<code>edited</code>), and so does a direct change of the statement or type by someone who is not yet an author. An author who edits stays as they were. Each version entry keeps <code>by</code>, so who wrote each statement stays visible. The idea page lists the authors with how and when each became one, hides the controls a person may not use or disables them with the reason as a tooltip, and the session page shows Accept and Drop only to those who may decide a suggestion.</p>
+<h2 id="ids-and-links">Ids and links<a class="anchor" href="#ids-and-links" title="Permanent link">#</a></h2>
+<p>A knowledge base that needs to be named from outside has an id, <code>[kb] id</code> in <code>acadus-kb.toml</code>: <code>kb-</code> and 26 characters of Crockford base32 from 128 random bits, for example <code>kb-01jb3k9x4q8m2r7t5v6w0y1z2a</code>. It names the knowledge base, never its folder, server, or slug, so it survives a move, a rename, and a clone.</p>
+<ul>
+<li><code>acadus-kb extensions enable ideation</code> writes one when there is none. <code>init</code> does not, and a knowledge base that never enables ideation never gets one. <code>acadus-kb id</code> prints it (or <code>null</code> with a hint), <code>acadus-kb id --create</code> writes one anywhere, and nothing else in <code>acadus-kb.toml</code> changes. When the knowledge base is a git repository and <code>acadus-kb.toml</code> has no other uncommitted change, <code>id --create</code>, <code>id --reset</code>, and enabling ideation commit that file alone ("Give this knowledge base a stable id", or "... a new stable id" for a reset; enabling also commits the <code>[extensions]</code> line it just added). Otherwise they print that the file must be committed, because a mirror, the org server, and a clone read the id from the committed config. A config that declares <code>[kb]</code> in a form that cannot be edited safely (an inline table, dotted <code>kb.x</code> keys, a header with spaces or quotes) is left alone, and the message prints the id and says to add <code>id = "..."</code> under <code>[kb]</code> by hand. A file with CRLF line endings keeps them.</li>
+<li>A copy of a folder carries the same id. If the copy becomes its own knowledge base, run <code>acadus-kb id --reset</code> in it. <code>doctor</code> warns when this knowledge base and an upstream, or two upstreams, report the same id. A mirror carries its upstream's <code>acadus-kb.toml</code>, and the id is read from it when you ask. <code>acadus-kb upstreams</code> and <code>doctor</code> show an upstream's id only to a knowledge base that enables an extension or has an id of its own.</li>
+</ul>
+<p>Two names cross systems:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Form</th>
+<th>Short form</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An idea version</td>
+<td><code>acadus-kb:&lt;kb id&gt;/&lt;idea id&gt;@&lt;n&gt;</code></td>
+<td><code>&lt;idea id&gt;@&lt;n&gt;</code> inside one knowledge base</td>
+</tr>
+<tr>
+<td>A plugin run</td>
+<td><code>acadus:&lt;project&gt;/&lt;producer id&gt;/&lt;run id&gt;</code></td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p><code>&lt;project&gt;</code> is the name the plugin's project declares, <code>&lt;producer id&gt;</code> is the producer's id, and <code>&lt;run id&gt;</code> is the run record's file prefix, such as <code>calibration-2026-10-19T09-14-22-481</code>. Each side holds the other's name and never a copy of its record: the plugin stores which idea version a producer tests, and the knowledge base stores what a result means. <code>get</code> on an idea has <code>ref</code>, the long form of its current version when the knowledge base has an id and the short form when it has none.</p>
+<h2 id="contributing-an-idea">Contributing an idea<a class="anchor" href="#contributing-an-idea" title="Permanent link">#</a></h2>
+<p>A group's ideas live in a shared knowledge base with ideation enabled. Your own ideas start in your personal knowledge base, which subscribes to the group's as an upstream (<a href="federation.html">federation.md</a>). To put one of them into the group's knowledge base:</p>
+<pre><code class="language-sh">acadus-kb ideation contribute IDEA_ID --to hax --plan    # prints exactly what would be sent, sends nothing
+acadus-kb ideation contribute IDEA_ID --to hax
+acadus-kb contributions                                   # what you sent and what became of it
+</code></pre>
+<p>It goes the way a paper does (<a href="teams.html#contributing-and-reviewing-in-detail">teams.md</a>): to a server (<code>url</code> upstream) as <code>POST &lt;url&gt;/api/contributions</code> with your token, or straight into a shared folder (<code>path</code> upstream) under its lock, as the person <code>--user EMAIL</code>, <code>ACADUS_USER</code>, or <code>git config user.email</code> names. The same action is the <strong>Contribute</strong> button on an idea's page (with "Show what would be sent"), <code>POST /api/x/ideation/ideas/ID/contribute</code> with <code>{to, plan?}</code>, and the MCP tool <code>idea_contribute</code> (contributor role; <code>plan</code> shows the payload). A hosted personal knowledge base contributes to a knowledge base on the same server through <code>POST /kb/&lt;own&gt;/api/contribute</code> with <code>kind: "idea"</code>, or from its idea page; the MCP tool says to use the web page there.</p>
+<table>
+<thead>
+<tr>
+<th>Sent</th>
+<th>Never sent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The type, title, and current statement, with its version, time, and author</td>
+<td>Sessions, and the turn references in <code>sources</code> (a note says the idea was drawn from a conversation in your knowledge base)</td>
+</tr>
+<tr>
+<td>Every earlier version: its number, type, statement, time, and author</td>
+<td>Notes</td>
+</tr>
+<tr>
+<td>The authors' ids</td>
+<td>Suggested grounding that nobody accepted, and results</td>
+</tr>
+<tr>
+<td>The accepted grounding on records of the upstream you send to, each becoming <code>local</code> there</td>
+<td>Grounding on records of your own knowledge base or of a third one; <code>--plan</code> lists each with the reason</td>
+</tr>
+<tr>
+<td>Where it came from: your knowledge base's id (when it has one), the idea's id, and its version</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The core refuses the payload before ideation looks at it when it carries personal state (a key named <code>notes</code>, <code>reading</code>, and the like, or text with a <code>## Notes</code> heading) or is too large, the same rule as for papers. A statement that has a line starting with <code>##</code> is refused as well, since a record's body is split on those headings. The receiving knowledge base accepts the kind only when it enables ideation; otherwise the contribution is refused with that reason.</p>
+<p>At the other end it is an <code>ideation-contribute</code> proposal, filed only by the contribution path (an agent cannot file one through <code>propose</code>). Review shows its type, title, statement, versions, authors, and grounding. A maintainer approves or rejects it. Approving creates a <strong>new</strong> idea there, as a draft, with a fresh id and:</p>
+<ul>
+<li>the versions kept, so the new idea is at the version you sent and its history reads as yours;</li>
+<li><code>contributed_by</code> (you), <code>contributed_at</code>, and <code>contributed_from</code> (<code>acadus-kb:&lt;your kb id&gt;/&lt;idea id&gt;@&lt;n&gt;</code>; without a knowledge base id the short form <code>&lt;idea id&gt;@&lt;n&gt;</code>, and a line in the notes says so);</li>
+<li>grounding checked again against the receiving knowledge base's own records with the same quote check as everywhere else: an entry that does not hold there is dropped and listed in the decision (<code>grounding_dropped</code>), and an entry that holds is accepted by the maintainer who approved;</li>
+<li>authors as sent, plus you.</li>
+</ul>
+<p>Sending the same idea version again after it was approved is a no-op that names the idea it became; a newer version is a new contribution and a new idea.</p>
+<p>After the approval and your next <code>acadus-kb pull</code>, your idea gets a link <code>{idea: &lt;the new idea's id&gt;, relation: contributed-as, layer: hax, version: &lt;n&gt;}</code>, once the mirror holds the new idea. The pull that does it is <code>acadus-kb pull</code>, the Pull button of the local web app (it runs the same command), or, on a hosted knowledge base, the Pull button, which links your idea from the upstream on the same server directly. An existing <code>contributed-as</code> link to that idea counts as the link (it gets the version when it has none), so the pull can run again safely. <code>acadus-kb ideation show</code> and the idea page show it with the upstream as its layer. Only a <code>contributed-as</code> link may name a layer (an upstream of your knowledge base); a link without one is local, as before, and any other relation with a layer is refused. <code>ideation link --layer UPSTREAM</code> writes one by hand, the validator checks that the layer is one of your upstreams, and an idea of an upstream is not checked for existence (the mirror may not hold it yet). Such a link is not an edge in the index, since the edge table has no layer.</p>
+<h2 id="reading-a-groups-ideas">Reading a group's ideas<a class="anchor" href="#reading-a-groups-ideas" title="Permanent link">#</a></h2>
+<p>A snapshot carries the public record folders of every extension (<code>ideas/</code>, <code>sessions/</code>, and <code>results/</code> for ideation), and never a private one. A pull keeps those folders in the mirror only when the pulling knowledge base enables the extension, so a knowledge base that enables nothing stores, indexes, and refetches exactly what it did before. Enabling an extension after a pull changes what the mirror should keep, and the next pull fetches the snapshot again. The mirror is indexed with the extensions the pulling knowledge base enables, without editing the mirror's own <code>acadus-kb.toml</code>.</p>
+<p>With upstreams, the ideas tool, <code>acadus-kb ideation list</code>, and the ideas list in the web UI read every layer unless told otherwise:</p>
+<pre><code class="language-sh">acadus-kb ideation list --layer hax        # only the group's ideas
+acadus-kb ideation show IDEA_ID --layer hax
+</code></pre>
+<p>Each row carries its <code>layer</code>, the result says which <code>layers</code> it drew on, and the web list shows a layer badge and a layer filter. <code>get</code> on an upstream idea's id returns it with its <code>layer</code>, and <code>search</code>, <code>neighbors</code>, and <code>path</code> reach its node through the mirror's index. In an upstream idea, grounding on that upstream's own records shows that upstream as the layer (it is <code>local</code> inside the upstream). An idea of an upstream is read-only here. A personal knowledge base that holds no papers and enables only ideation lists the group's ideas this way, and its own next to them.</p>
+<p>A mirror of a <strong>personal</strong> knowledge base holds none of its owner's private ideation content, the same rule as for paper notes: sessions are removed; an idea keeps its record with its <code>## Notes</code> emptied, its <code>sources</code> (the sessions and turns it came from) removed, and its suggested grounding removed; a result keeps its record with its <code>## Notes</code> emptied; and the resolved <code>ideation-suggest</code>, <code>ideation-edit</code>, and <code>ideation-ground</code> proposals, which quote conversations, are removed. A mirror of a shared knowledge base is kept as written. An extension sets this rule for its own folders and for its resolved proposals with <code>Extension.strip_personal(rel, text)</code>, which returns the text to keep or <code>None</code> to remove the file. A mirror also keeps an extension's folders only when the pulling knowledge base enables that extension, and reads of a layer never return the node kinds of an extension the reading knowledge base does not enable.</p>
+<h2 id="results">Results<a class="anchor" href="#results" title="Permanent link">#</a></h2>
+<p>A result is what one or more runs showed about one version of an idea. It is <code>results/&lt;id&gt;.md</code>: frontmatter, a body rendered from it, and your <code>## Notes</code>.</p>
+<pre><code class="language-sh">acadus-kb ideation result add --tests idea-trust-calibration-probe-k3x5q2@2 --outcome supports \
+    --statement &quot;Calibration error fell by a third when uncertainty was shown.&quot; --run runs/calibration.json
+acadus-kb ideation result list --idea idea-trust-calibration-probe-k3x5q2
+acadus-kb ideation result show result-calibration-error-fell-by-third-nk2cvj
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>result_id</code></td>
+<td><code>result-</code>, the first words of the statement, and six characters of a hash, fixed at creation</td>
+</tr>
+<tr>
+<td><code>tests</code></td>
+<td><code>&lt;idea id&gt;@&lt;n&gt;</code>, the version of the idea that was tested. Required</td>
+</tr>
+<tr>
+<td><code>outcome</code></td>
+<td><code>supports</code>, <code>contradicts</code>, <code>mixed</code>, or <code>inconclusive</code></td>
+</tr>
+<tr>
+<td><code>statement</code></td>
+<td>What the result shows, in a person's words. A statement cannot start a line with <code>##</code></td>
+</tr>
+<tr>
+<td><code>runs</code></td>
+<td>One entry per cited run (below). At least one</td>
+</tr>
+<tr>
+<td><code>authors</code>, <code>created_at</code>, <code>created_by</code></td>
+<td>Who recorded it, and when</td>
+</tr>
+</tbody>
+</table>
+<p>Each run entry copies what makes the result checkable without the project:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ref</code></td>
+<td><code>acadus:&lt;project&gt;/&lt;producer id&gt;/&lt;run id&gt;</code>. Required, and it must agree with the next three fields</td>
+</tr>
+<tr>
+<td><code>project</code>, <code>producer_id</code>, <code>run_id</code></td>
+<td>The parts of the reference. <code>producer_id</code> and <code>run_id</code> are required</td>
+</tr>
+<tr>
+<td><code>script</code>, <code>inputs</code></td>
+<td>What ran: the producer's script and its declared inputs, relative paths inside the project</td>
+</tr>
+<tr>
+<td><code>exit_code</code>, <code>at</code>, <code>duration_ms</code></td>
+<td>How and when the run ended</td>
+</tr>
+<tr>
+<td><code>timed_out</code>, <code>cancelled</code>, <code>failed</code></td>
+<td>Written only when true. <code>failed</code> is true exactly when the exit code is nonzero or the run timed out or was cancelled</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td><code>{id, kind, path}</code> for each artifact the producer declares (<code>kind</code> is <code>figure</code> or <code>value</code>; <code>path</code> is relative, with no <code>..</code>)</td>
+</tr>
+<tr>
+<td><code>fingerprint</code></td>
+<td><code>inputs_hash</code> (required), <code>outputs_hash</code> (artifact id to hash, kept here once; the body's table reads it, and every key must be a declared artifact), <code>produced_at_commit</code> (required, a full object id or null), <code>produced_at</code>, and <code>produced_dirty</code></td>
+</tr>
+<tr>
+<td><code>env</code></td>
+<td><code>python_version</code> and <code>deps_hash</code> of the run's environment, when the plugin recorded them</td>
+</tr>
+<tr>
+<td><code>in_git</code></td>
+<td>Written as <code>false</code> only for a project that is not under git</td>
+</tr>
+<tr>
+<td><code>runner</code>, <code>state</code></td>
+<td>From an <code>acadus-run/2</code> export, when present: <code>acadus-exp</code> or <code>built-in</code>, and the lifecycle state (<code>finished</code>, <code>failed</code>, or <code>cancelled</code>). <code>state</code> must agree with <code>failed</code></td>
+</tr>
+<tr>
+<td><code>experiment_id</code>, <code>seed</code>, <code>params</code></td>
+<td>From an <code>acadus-run/2</code> export, when present: the experiment that started the run, its random seed, and its resolved parameters (written only when not empty, at most 20,000 characters as JSON)</td>
+</tr>
+<tr>
+<td><code>environment_identity</code></td>
+<td>From an <code>acadus-run/2</code> export, when present: <code>{kind, identity}</code>, for example <code>{kind: apptainer, identity: "image=sha256:..."}</code>. <code>kind</code> is <code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, or <code>apptainer</code>, and <code>identity</code> is 1 to 1000 characters</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>From an <code>acadus-run/2</code> export, when present: the summary <code>{name, host: {kind}, scheduler: {kind}, environment: {kind}}</code>. It never holds an alias, host name, path, partition, or image</td>
+</tr>
+</tbody>
+</table>
+<p>A run entry from an <code>acadus-run/2</code> export also has two more keys in its <code>fingerprint</code>: <code>fingerprint_version</code> (<code>1</code> or <code>2</code>, which rules produced <code>inputs_hash</code>) and <code>patch_hash</code> (the hash of the uncommitted changes of a dirty run). All of these keys are written only when the export has them, so a result recorded from <code>acadus-run/1</code> exports has the same file as before.</p>
+<p>With the fingerprint, anyone who holds the project at <code>produced_at_commit</code> can rerun the producer and compare the hashes. A run can be cited by several results, and a result can cite several runs (seeds, configurations).</p>
+<p><strong>Reproducibility.</strong> <code>get</code> and <code>result show</code> add a note to each run. A run from a clean tree at a recorded commit is reproducible from that commit. A run whose tree was dirty is allowed and says so ("produced with uncommitted changes on top of commit ..."). A run with no commit is marked "not reproducible from a commit". The commit is the full object id (40 hex characters, or 64 in a SHA-256 repository) and may be null only when <code>produced_dirty</code> is true or <code>in_git</code> is <code>false</code>; the validator refuses a null commit with neither, an abbreviated commit, and <code>in_git: false</code> together with a commit. For a run from an <code>acadus-run/2</code> export the note adds the environment identity, says for a dirty run that the patch hash identifies the uncommitted changes, and says which version of the fingerprint rules made the inputs hash. acadus-kb never recomputes an inputs hash (it copies the hashes the export carries), so a run with <code>fingerprint_version</code> 2 is never checked with the version 1 rules anywhere.</p>
+<p><strong>Failed runs.</strong> A run that exited with a nonzero code, timed out, or was cancelled is refused by <code>result add</code> and <code>result_record</code> unless you pass <code>--allow-failed-runs</code> (or <code>allow_failed_runs: true</code>). It is then stored with <code>failed: true</code> and shown as failed, and a result with any failed run files no status proposal. An <code>acadus-run/2</code> export also carries <code>run.state</code>. A <code>state</code> of <code>failed</code> or <code>cancelled</code> must go with a nonzero exit code, a timeout, or a cancellation, and any other state must not, so an export where they disagree is refused with a message that names <code>state</code> and <code>exit_code</code>, <code>timed_out</code>, and <code>cancelled</code>. <code>--allow-failed-runs</code> does not override that refusal.</p>
+<p><strong>What is checked.</strong> Every write through <code>acadus-kb</code> (the command, the <code>result_record</code> tool) checks the schema, that the outcome is one of the four, each run's reference against its parts, the fingerprint, a fresh render of the body, and the commit rule above. For a result that is new or changed against the file on disk it also checks that the idea exists and has that version, as the current version or in its <code>versions</code>. A result whose idea has gone since (a deleted file, a version a hand edit removed) is <strong>orphaned</strong> on read: <code>result list</code>, <code>result show</code>, <code>get</code>, and the idea's results list say <code>orphaned</code> with the reason, and nothing fails. This is the same rule as stale grounding.</p>
+<p><strong>Which idea version.</strong> <code>--tests</code> may be left out when the run exports name exactly one idea version in their <code>tests</code> list. When an export names an idea version, it must be the one <code>--tests</code> gives. When an export's <code>tests</code> names a knowledge base id, it must be this one's. An export that names only other knowledge bases is refused with a message naming both ids (this knowledge base's, or that it has none). When an export lists several knowledge bases, the entries for other knowledge bases are ignored.</p>
+<p><strong>Status proposals.</strong> Recording a result files an <code>ideation-status</code> proposal, with the result's id in its rationale, its evidence (<code>{paper_id: &lt;result id&gt;, kind: "result", quote}</code>), and its patch (<code>result</code>), and never sets the status itself:</p>
+<table>
+<thead>
+<tr>
+<th>Idea status</th>
+<th>Result outcome</th>
+<th>Proposal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>draft</code> or <code>active</code></td>
+<td>any</td>
+<td><code>tested</code></td>
+</tr>
+<tr>
+<td><code>tested</code></td>
+<td><code>contradicts</code></td>
+<td><code>revised</code></td>
+</tr>
+<tr>
+<td>anything else</td>
+<td>any</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>A person approves it with <code>ideation accept</code> (or <code>proposals approve</code>) or drops it. Because the result is in the patch, each result has its own proposal, and dropping one never suppresses the proposal of another result. Approving a proposal for a status the idea already has marks it obsolete. The evidence <code>kind</code> is owned by the extension (<code>Extension.evidence_kinds</code>): the validator looks up an evidence item without a kind, or with <code>paper</code>, as a paper, hands a <code>result</code> item to ideation's check (the result must exist), and refuses any other kind.</p>
+<p><strong>In the index.</strong> A result is a node of kind <code>result</code> (its label is the first line of the statement, its status the outcome, and <code>search</code> finds the statement), with an edge <code>tests</code> to its idea while that idea is in the index, so <code>neighbors</code> and <code>path</code> walk from an idea to its results. <code>get</code> on an idea lists its results (id, outcome, statement, version tested, run count, and the <code>orphaned</code> flag).</p>
+<h3 id="the-run-export-format">The run export format<a class="anchor" href="#the-run-export-format" title="Permanent link">#</a></h3>
+<p>One JSON file per finished run, read by <code>acadus-kb ideation result add</code> and the tool <code>result_record</code>. There are two versions, told apart by <code>format</code>, and a result may cite runs of both.</p>
+<table>
+<thead>
+<tr>
+<th><code>format</code></th>
+<th>Schema</th>
+<th>Written by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>acadus-run/1</code></td>
+<td><code>schema/ideation/run-export.schema.json</code></td>
+<td>the Acadus plugin's built-in runner, before acadus-exp</td>
+</tr>
+<tr>
+<td><code>acadus-run/2</code></td>
+<td><code>schema/ideation/run-export-2.schema.json</code></td>
+<td>acadus-exp and the plugin that conforms to it</td>
+</tr>
+</tbody>
+</table>
+<p>acadus-exp owns the format now. Its page <code>docs/run-format.md</code> specifies the run record, the fingerprint rules, and the <code>acadus-run/2</code> export, and its JSON Schema <code>acadus-run-2.schema.json</code> is the source of acadus-kb's copy (<code>run-export-2.schema.json</code>, whose <code>$comment</code> names the acadus-exp commit it was taken from). acadus-kb does not edit that copy; a change to the format arrives by replacing it. <code>acadus-run/2</code> is a superset of version 1: every v1 key keeps its name and meaning, and the new keys are described below.</p>
+<p>Both schemas are copied into the knowledge base when ideation is enabled (and packaged in <code>acadus_kb/ideation/schema/</code>). Every export is validated against the schema its <code>format</code> names before it is mapped, and the error names the field (for example <code>producer.artifacts.1.kind: 'chart' is not one of ['figure', 'value']</code>). Any other <code>format</code> value is refused, and the message names the two values acadus-kb reads. A v2 export is checked with the rules of its own schema, which allows keys it does not name, so a later acadus-exp can add some.</p>
+<p>The rest of this section shows an <code>acadus-run/1</code> export, which is also the base of version 2.</p>
+<pre><code class="language-json">{
+  &quot;format&quot;: &quot;acadus-run/1&quot;,
+  &quot;project&quot;: &quot;trust-study&quot;,
+  &quot;producer&quot;: {
+    &quot;id&quot;: &quot;calibration&quot;,
+    &quot;script&quot;: &quot;scripts/calibration.py&quot;,
+    &quot;inputs&quot;: [&quot;data/sessions.csv&quot;],
+    &quot;artifacts&quot;: [
+      {&quot;id&quot;: &quot;calibration-error&quot;, &quot;kind&quot;: &quot;value&quot;, &quot;path&quot;: &quot;out/calibration.json&quot;, &quot;selector&quot;: &quot;$.error&quot;},
+      {&quot;id&quot;: &quot;calibration-plot&quot;, &quot;kind&quot;: &quot;figure&quot;, &quot;path&quot;: &quot;out/calibration.png&quot;}
+    ]
+  },
+  &quot;run&quot;: {
+    &quot;run_id&quot;: &quot;calibration-2026-10-19T09-14-22-481&quot;,
+    &quot;exit_code&quot;: 0,
+    &quot;timestamp&quot;: &quot;2026-10-19T09:14:22.481Z&quot;,
+    &quot;duration_ms&quot;: 8120,
+    &quot;env_signature&quot;: {
+      &quot;python_version&quot;: &quot;3.12.4&quot;,
+      &quot;interpreter_path&quot;: &quot;/home/ana/.venv/bin/python&quot;,
+      &quot;deps_hash&quot;: &quot;c0ffee11d00d&quot;
+    }
+  },
+  &quot;fingerprint&quot;: {
+    &quot;producerId&quot;: &quot;calibration&quot;,
+    &quot;inputsHash&quot;: &quot;9f2b7c1e04a8d3f6&quot;,
+    &quot;outputsHash&quot;: {&quot;calibration-error&quot;: &quot;41d0a9c2b7e8f351&quot;, &quot;calibration-plot&quot;: &quot;77aa10be5c29d4e0&quot;},
+    &quot;producedAtCommit&quot;: &quot;3f1c9a7b52e04d8a6c1f90b3e7d2a4c58b6e0f19&quot;,
+    &quot;producedAtIso&quot;: &quot;2026-10-19T09:14:30.002Z&quot;,
+    &quot;producedDirty&quot;: false
+  },
+  &quot;tests&quot;: [
+    {&quot;kb&quot;: &quot;kb-01jb3k9x4q8m2r7t5v6w0y1z2a&quot;, &quot;idea&quot;: &quot;idea-trust-calibration-probe-k3x5q2&quot;, &quot;version&quot;: 2}
+  ]
+}
+</code></pre>
+<p>Names follow the plugin: the <code>producer</code> object uses the manifest's names, the <code>run</code> object uses <code>RunRecord</code>'s names unchanged (<code>run_id</code>, <code>exit_code</code>, <code>timestamp</code>, <code>duration_ms</code>, <code>env_signature</code>, <code>timed_out</code>, <code>cancelled</code>), and the <code>fingerprint</code> object uses <code>Fingerprint</code>'s camelCase names.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>JSON type</th>
+<th>Required</th>
+<th>Null</th>
+<th>If absent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>format</code></td>
+<td>string, exactly <code>acadus-run/1</code></td>
+<td>yes</td>
+<td>no</td>
+<td>refused</td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td>string</td>
+<td>yes</td>
+<td>no</td>
+<td>refused</td>
+</tr>
+<tr>
+<td><code>producer.id</code></td>
+<td>string</td>
+<td>yes</td>
+<td>no</td>
+<td>refused</td>
+</tr>
+<tr>
+<td><code>producer.script</code></td>
+<td>string, relative path</td>
+<td>no</td>
+<td>no</td>
+<td>not recorded</td>
+</tr>
+<tr>
+<td><code>producer.inputs</code></td>
+<td>array of relative paths</td>
+<td>no</td>
+<td>no</td>
+<td>none recorded</td>
+</tr>
+<tr>
+<td><code>producer.artifacts[]</code></td>
+<td><code>{id, kind, path, selector?, format?}</code>; <code>kind</code> is <code>figure</code> or <code>value</code>; <code>path</code> is relative</td>
+<td>no</td>
+<td>no</td>
+<td>no artifacts</td>
+</tr>
+<tr>
+<td><code>run.run_id</code></td>
+<td>string</td>
+<td>yes</td>
+<td>no</td>
+<td>refused</td>
+</tr>
+<tr>
+<td><code>run.exit_code</code></td>
+<td>integer</td>
+<td>no</td>
+<td>no</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>run.timestamp</code></td>
+<td>string (UTC, ISO 8601)</td>
+<td>no</td>
+<td>yes</td>
+<td>not recorded</td>
+</tr>
+<tr>
+<td><code>run.duration_ms</code></td>
+<td>integer, 0 or more</td>
+<td>no</td>
+<td>yes</td>
+<td>not recorded</td>
+</tr>
+<tr>
+<td><code>run.timed_out</code>, <code>run.cancelled</code></td>
+<td>boolean</td>
+<td>no</td>
+<td>no</td>
+<td>false</td>
+</tr>
+<tr>
+<td><code>run.in_git</code></td>
+<td>boolean</td>
+<td>no</td>
+<td>no</td>
+<td>true. <code>false</code> for a project that is not under git (then the commit is null)</td>
+</tr>
+<tr>
+<td><code>run.env_signature</code></td>
+<td>object <code>{python_version, interpreter_path, deps_hash}</code></td>
+<td>no</td>
+<td>yes</td>
+<td>not recorded. The interpreter path is never copied into a result</td>
+</tr>
+<tr>
+<td><code>fingerprint.producerId</code></td>
+<td>string, equal to <code>producer.id</code></td>
+<td>no</td>
+<td>no</td>
+<td>not checked</td>
+</tr>
+<tr>
+<td><code>fingerprint.inputsHash</code></td>
+<td>string</td>
+<td>yes</td>
+<td>no</td>
+<td>refused</td>
+</tr>
+<tr>
+<td><code>fingerprint.outputsHash</code></td>
+<td>object from a declared artifact id to a hash</td>
+<td>no</td>
+<td>no</td>
+<td>no output hashes. A key that is not a declared artifact is refused</td>
+</tr>
+<tr>
+<td><code>fingerprint.producedAtCommit</code></td>
+<td>the full commit id: 40 lower-case hex characters (64 for a SHA-256 repository)</td>
+<td>yes</td>
+<td>yes, only with <code>producedDirty: true</code> or <code>run.in_git: false</code></td>
+<td>refused. An abbreviated id is refused</td>
+</tr>
+<tr>
+<td><code>fingerprint.producedAtIso</code></td>
+<td>string</td>
+<td>no</td>
+<td>yes</td>
+<td>not recorded</td>
+</tr>
+<tr>
+<td><code>fingerprint.producedDirty</code></td>
+<td>boolean</td>
+<td>no</td>
+<td>no</td>
+<td>false</td>
+</tr>
+<tr>
+<td><code>tests[]</code></td>
+<td><code>{kb?, idea, version}</code></td>
+<td>no</td>
+<td><code>kb</code> may be null</td>
+<td>no idea version is named, and <code>--tests</code> says which</td>
+</tr>
+</tbody>
+</table>
+<p>A Kotlin serializer with <code>encodeDefaults = false</code> leaves out <code>exit_code</code> when it is 0, <code>producedDirty</code> when it is false, and <code>timed_out</code> and <code>cancelled</code> when they are false. That is allowed: an absent key means the default in the last column, which acadus-kb applies explicitly. Keys the schema does not name (the producer's <code>interpreter</code>, <code>args</code>, <code>env</code>, <code>cwd</code>, for instance) are allowed and ignored, so a later plugin can add some; a change to what the named keys mean is a new <code>format</code> value.</p>
+<p>Limits and characters: a file is at most 1 MB (the exports of one <code>result_record</code> call together as well). <code>project</code>, <code>producer.id</code>, <code>producer.artifacts[].id</code>, and <code>run.run_id</code> are 1 to 128 characters of letters, digits, and <code>. _ : + -</code>, starting with a letter or digit (they go into the run reference <code>acadus:&lt;project&gt;/&lt;producer id&gt;/&lt;run id&gt;</code>, so no slash). A path is a relative path with forward slashes: no leading <code>/</code>, no drive letter, no backslash, and no <code>..</code> segment. There are at most 200 artifacts, 1000 inputs, and 100 <code>tests</code> entries.</p>
+<p>acadus-kb maps these names to the result's in one function (<code>run_from_export</code>): <code>run_id</code>, <code>producer.id</code>, and <code>project</code> give the run <code>ref</code>; <code>producedAtCommit</code> becomes <code>produced_at_commit</code>, <code>inputsHash</code> becomes <code>inputs_hash</code>, <code>outputsHash</code> becomes <code>outputs_hash</code>, <code>producedAtIso</code> becomes <code>produced_at</code>, and <code>producedDirty</code> becomes <code>produced_dirty</code>. Each output hash is stored once, in the fingerprint, and the body renders the artifacts' hashes from it.</p>
+<h4 id="the-acadus-run2-additions">The acadus-run/2 additions<a class="anchor" href="#the-acadus-run2-additions" title="Permanent link">#</a></h4>
+<p>An <code>acadus-run/2</code> export has every key above (with <code>format</code> set to <code>acadus-run/2</code>) and these:</p>
+<table>
+<thead>
+<tr>
+<th>Export key</th>
+<th>Type</th>
+<th>Becomes (in the run entry)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run.runner</code></td>
+<td><code>acadus-exp</code> or <code>built-in</code></td>
+<td><code>runner</code></td>
+</tr>
+<tr>
+<td><code>run.state</code></td>
+<td><code>finished</code>, <code>failed</code>, or <code>cancelled</code> (<code>queued</code>, <code>running</code>, and <code>lost</code> runs are not exported)</td>
+<td><code>state</code>, checked against the failed rule (see Failed runs)</td>
+</tr>
+<tr>
+<td><code>run.experiment_id</code></td>
+<td>string, at most 128 characters</td>
+<td><code>experiment_id</code></td>
+</tr>
+<tr>
+<td><code>run.environment_identity</code></td>
+<td><code>{kind, identity}</code></td>
+<td><code>environment_identity</code>, the same two keys</td>
+</tr>
+<tr>
+<td><code>run.target</code></td>
+<td><code>{name, host: {kind}, scheduler: {kind}, environment: {kind}}</code></td>
+<td><code>target</code>, the same summary</td>
+</tr>
+<tr>
+<td><code>run.params</code></td>
+<td>object</td>
+<td><code>params</code>, when not empty</td>
+</tr>
+<tr>
+<td><code>run.seed</code></td>
+<td>integer</td>
+<td><code>seed</code></td>
+</tr>
+<tr>
+<td><code>fingerprint.fingerprintVersion</code></td>
+<td><code>1</code> or <code>2</code></td>
+<td><code>fingerprint.fingerprint_version</code></td>
+</tr>
+<tr>
+<td><code>fingerprint.patchHash</code></td>
+<td>string, at most 256 characters</td>
+<td><code>fingerprint.patch_hash</code>, which a clean run must not have</td>
+</tr>
+<tr>
+<td><code>run.implementation</code></td>
+<td><code>{id, plan, idea, base_commit, head_commit}</code></td>
+<td><code>implementation</code>, the same five keys (see <a href="#the-implementation-behind-a-run">The implementation behind a run</a>)</td>
+</tr>
+<tr>
+<td><code>run.repo</code></td>
+<td>relative path</td>
+<td>not stored</td>
+</tr>
+</tbody>
+</table>
+<p>An export that came from a v1 record has <code>fingerprintVersion</code> 1, and acadus-kb keeps that value. An absent key stays absent in the entry. The result's body keeps its table as it was and adds one line under it for each run that has any of <code>experiment_id</code>, <code>environment_identity</code>, <code>target</code>, <code>params</code>, or <code>seed</code>, for example <code>- `acadus:demo/train/train-2026-10-31T10-00-00-001`: experiment exp-lr-sweep; environment apptainer image=sha256:dddd...; target cluster (host ssh, scheduler slurm, environment apptainer); params {"lr":0.1}; seed 7</code>. Params are cut at 120 characters in the body; the frontmatter keeps them whole. <code>result show</code>, <code>get</code>, the web page of a result, and the trajectory's run entries show the same fields.</p>
+<h4 id="the-implementation-behind-a-run">The implementation behind a run<a class="anchor" href="#the-implementation-behind-a-run" title="Permanent link">#</a></h4>
+<p>An export may carry <code>run.implementation</code>, which acadus-exp adds when an implementation record of the project (<code>.acadus/implementations/&lt;id&gt;.json</code>, written by the Acadus plugin) stands behind the run's producer: the newest finished implementation that lists the producer and whose last commit is the run's commit or an ancestor of it. It has five keys, all required when it is present:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td><code>impl-&lt;slug&gt;-&lt;6 characters&gt;</code></td>
+</tr>
+<tr>
+<td><code>plan</code></td>
+<td>The plan the implementation was built from (1 to 128 characters of letters, digits, and <code>. _ : + -</code>)</td>
+</tr>
+<tr>
+<td><code>idea</code></td>
+<td><code>&lt;idea id&gt;@&lt;n&gt;</code>, or <code>acadus-kb:&lt;kb id&gt;/&lt;idea id&gt;@&lt;n&gt;</code>: the idea version the implementation was built for. It may differ from the version a result tests</td>
+</tr>
+<tr>
+<td><code>base_commit</code>, <code>head_commit</code></td>
+<td>Full commit ids (40 or 64 lower-case hexadecimal characters): the commit the work started from and its last commit</td>
+</tr>
+</tbody>
+</table>
+<p>acadus-kb stores the object in the run entry as <code>implementation</code>, checks the patterns above (a short commit id, an upper-case one, or an id that does not match is refused and the field is named), and never reads the project, so it cannot confirm that the commits exist. A run without it, and every <code>acadus-run/1</code> export, stores and renders as before. The body line of the run adds <code>implementation impl-... (plan ..., idea@n, &lt;base&gt;..&lt;head&gt;)</code> with the commits cut to 12 characters; <code>result show</code>, <code>get</code>, the web page of a result, and the trajectory show the same.</p>
+<h3 id="recording-an-experiment">Recording an experiment<a class="anchor" href="#recording-an-experiment" title="Permanent link">#</a></h3>
+<p><code>acadus-exp experiment export</code> writes one export per finished run and a bundle manifest, <code>bundle.json</code>, in the format <code>acadus-experiment-bundle/1</code> (acadus-exp owns it; <code>experiment-bundle.schema.json</code> is a copy with a <code>$comment</code> naming the source file and commit). It prints the command that records them as one result:</p>
+<pre><code class="language-sh">acadus-kb ideation result add --tests IDEA@N --outcome supports --statement &quot;...&quot; \
+    --run exports/train-1.json --run exports/train-2.json --experiment exports/bundle.json
+</code></pre>
+<p>With <code>--experiment FILE</code> (and the optional <code>experiment</code> argument of <code>result_record</code>, the manifest's JSON object) the result gets an <code>experiment</code> block:</p>
+<pre><code class="language-yaml">experiment:
+  id: lr-depth
+  producer: train
+  aggregate:
+    metrics: [acc, loss]
+    configurations:
+      - {id: depth_2_lr_0_1, key: &quot;depth=2,lr=0.1&quot;, params: {depth: 2, lr: 0.1}, run_ids: [train-1, train-2],
+         metrics: {acc: {n: 2, mean: 3.5, std: 0.707, min: 3.0, max: 4.0}, loss: {...}}}
+</code></pre>
+<p><code>std</code> is <code>null</code> for one value. <code>aggregate</code> is left out when the manifest has none, and the block then holds the id and the producer. The numbers are acadus-exp's; acadus-kb copies them and recomputes nothing. A configuration lists the ids of the runs it covers.</p>
+<p>The manifest is checked against its schema, which names the field of the first problem, and these rules:</p>
+<ul>
+<li>Every cited run must carry <code>run.experiment_id</code> equal to the manifest's <code>experiment_id</code>. A run of another experiment, or with none, is refused.</li>
+<li>The runs cited must be exactly the runs the aggregate covers, so the numbers describe the runs the result cites. A bundle's <code>--run</code> list always meets this; citing fewer runs than the aggregate covers is refused.</li>
+<li>Limits: the manifest is at most 200,000 bytes, the aggregate at most 50 configurations and 50 metrics, and a configuration at most 50 runs (the limit of runs in a result). The tool refuses an <code>experiment</code> object over the same size.</li>
+</ul>
+<p>The body of the result adds, under the runs table, the line <code>Experiment ``lr-depth``: aggregate over 8 runs in 4 configurations.</code> and a table with one row per configuration and metric (<code>Configuration</code>, <code>Metric</code>, <code>n</code>, <code>Mean</code>, <code>Std</code>, <code>Min</code>, <code>Max</code>; numbers to 6 significant digits). The table stops at 40 rows and says how many more the frontmatter holds. The validator checks that a stored block names the experiment of its runs and covers exactly them. A result recorded without <code>--experiment</code> has no block, whatever its runs' <code>experiment_id</code>.</p>
+<h2 id="the-trajectory">The trajectory<a class="anchor" href="#the-trajectory" title="Permanent link">#</a></h2>
+<p><code>acadus-kb ideation trajectory IDEA</code> and the tool <code>trajectory(idea)</code> list what an idea grew from and what became of it, in time order. They are read-only and cost nothing. Each event is <code>{at, kind, ...}</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>version</code></td>
+<td>Each version of the idea with its type, statement, and author, at the time it was written</td>
+</tr>
+<tr>
+<td><code>grounding</code></td>
+<td>Each accepted grounding entry (target, layer, relation, evidence, and who accepted it), at its acceptance time</td>
+</tr>
+<tr>
+<td><code>session</code></td>
+<td>A conversation the idea came from, with the turns it cites (number, speaker, time), at the time of the first cited turn. <code>missing: true</code> when the session record is gone</td>
+</tr>
+<tr>
+<td><code>related-idea</code></td>
+<td>An idea it derives from (<code>direction: ancestor</code>) or that derives from it (<code>descendant</code>), following <code>derived-from</code>, <code>refines</code>, and <code>supersedes</code> in both directions to three steps (<code>depth</code>), at the time the other idea was created. Each idea appears once, whichever way it was reached, with every relation that connects it in <code>relations</code>. <code>depends-on</code> links are not followed</td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td>An implementation that stood behind runs of its results: its id, plan, the idea version it was built for (<code>idea_ref</code>), the base and head commits, the results that cite it, and the number of runs. One event per implementation (and commit range), from the <code>implementation</code> of the runs the idea's results cite, and none when no run has one. The project's git history is not available here, so the event is dated at the earliest <code>at</code> of those runs (the time of the result when none has a time), not at a commit time</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td>A result that tests it, with its outcome, statement, the version tested, whether it is orphaned, its experiment (<code>{id, configurations, metrics}</code>, when the result has an <code>experiment</code> block), and its runs (reference, exit code, time, commit, dirty flag, whether it failed, and whether it is reproducible; for an <code>acadus-run/2</code> run also its experiment, environment, target, params, seed, patch hash, and implementation)</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>A status change that was proposed, from a resolved <code>ideation-status</code> proposal: its outcome (<code>approved</code> or <code>rejected</code>), the status proposed, the previous one, who proposed it, and the decision's note</td>
+</tr>
+</tbody>
+</table>
+<p>The events read as the idea's life: versions and grounding (literature and the idea), the <code>code</code> built for it, the runs and the <code>result</code> they gave, and the <code>status</code> it moved to. An idea with no accepted grounding adds the note <code>No grounding yet.</code>.</p>
+<h2 id="from-the-command-line">From the command line<a class="anchor" href="#from-the-command-line" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb extensions enable ideation
+acadus-kb ideation new --type hypothesis --title &quot;Trust calibration probe&quot; \
+    --statement &quot;Developers calibrate trust better when the assistant shows its uncertainty.&quot;
+acadus-kb ideation ground IDEA_ID pull-request-triage --relation about \
+    --evidence &quot;Sorting pull requests before review.&quot;
+acadus-kb ideation edit IDEA_ID --statement &quot;Developers calibrate trust better when uncertainty is shown per suggestion.&quot;
+acadus-kb ideation show IDEA_ID
+</code></pre>
+<p><code>ideation new</code>, <code>edit</code>, and <code>ground</code> apply at once. To file a proposal for a person to accept or drop, as an agent does through <code>idea_suggest</code>, <code>idea_edit</code>, and <code>idea_ground</code>, use the <code>suggest</code>, <code>propose-edit</code>, and <code>propose-ground</code> commands. They call the same code as the tools, so the validation, the patch, and the JSON result are the same, and they apply nothing:</p>
+<pre><code class="language-sh">acadus-kb ideation suggest --type hypothesis --title &quot;Triage by risk&quot; \
+    --statement &quot;Triage pull requests by estimated risk.&quot; --rationale &quot;Two papers report it.&quot; \
+    --grounding @grounding.json --user ada@example.org
+acadus-kb ideation propose-edit IDEA_ID --rationale &quot;Clearer.&quot; --statement &quot;A clearer statement.&quot; \
+    --add-link OTHER_IDEA_ID:refines
+acadus-kb ideation propose-ground IDEA_ID CLAIM_ID --relation supports --evidence &quot;A verbatim quote.&quot; \
+    --rationale &quot;The claim says so.&quot;
+</code></pre>
+<p>Each prints <code>Filed PROPOSAL_ID ...</code> and ends with the tool's JSON: <code>{"status": "success", "proposal": ID, "filed": true, "note": ...}</code>. <code>filed</code> is <code>false</code> when the same proposal was already decided, and <code>unverified_grounding</code> lists entries whose quote does not check today. <code>propose-edit</code> writes the proposal against the idea's current version and fills <code>base_version</code> and <code>base</code> itself. <code>--grounding</code> takes a JSON list of grounding entries, <code>@FILE</code>, or <code>@-</code> for stdin. The filer recorded on the proposal is the acting person (<code>--user</code>), so the person can withdraw it with <code>ideation drop</code>; the MCP tools record the source <code>mcp</code> instead. A command line has no role, so, as for the other writing commands, the person acting may file.</p>
+<p>The commands are in <a href="cli.html#ideation">Commands</a>. <code>--user EMAIL</code> names who is acting; the default is <code>ACADUS_USER</code>, then the <code>user.email</code> of the knowledge base's git repository (never the placeholder <code>init</code> writes). With none of them the command asks for <code>--user</code> or <code>ACADUS_USER</code>; a login name is never recorded. Like <code>proposals approve</code>, the writing commands leave the git commit to you or to the next sync.</p>
+<p>Four commands can call a model: <code>ideation say</code>, <code>ideation session recap</code>, <code>ideation transcript extract</code>, and <code>ideation transcript suggest-redactions --model</code>. Each has <code>--plan</code>, which prints the estimate and calls nothing. Every other <code>ideation</code> command, including <code>result add</code>, <code>trajectory</code>, and <code>check</code>, calls no model. The re-check after a sync is the one more place ideation spends on a model, and only when <code>[ideation] recheck</code> is on.</p>
+<h2 id="in-the-web-ui_1">In the web UI<a class="anchor" href="#in-the-web-ui_1" title="Permanent link">#</a></h2>
+<p><code>acadus-kb serve web</code> and the org server show an <strong>Ideas</strong> and a <strong>Sessions</strong> entry in the rail after the core ones, for a knowledge base that enables ideation. The views are one script, <code>ideation.js</code>, which the page loads only for such a knowledge base, with the core's own styles and a small stylesheet beside the script. Everything a role cannot do is left out of the page and refused by the server as well: readers read, and contributors write (see <a href="#roles-in-the-web-ui">Roles</a>).</p>
+<p><strong>Ideas</strong> (<code>#/x/ideation/ideas</code>) lists every idea with its type, title, status, version, how many accepted grounding entries it has, and when it changed. An idea with none carries a red "no grounding" mark, and one with a stale entry a "stale" mark. The filters are type, status, author, and "stale only". <strong>New idea</strong> opens a form for a type, a title, and a statement.</p>
+<p><img alt="The ideas list" src="images/ideation-ideas.png" /></p>
+<p><strong>An idea</strong> (<code>#/x/ideation/idea/&lt;id&gt;</code>) shows the statement, the status control, and:</p>
+<ul>
+<li>the <strong>grounding</strong> as a table: the target linked to its record page in its layer (a claim opens its paper at the claim, a concept or challenge its own page), the relation, the quote with its location, who accepted it and when, and a <strong>stale</strong> or <strong>unverified</strong> mark with its reason. A layer badge appears as soon as one entry comes from an upstream. Suggested entries are listed dimmed. An idea with no accepted grounding says <code>No grounding yet.</code>, and one whose every entry is stale says <code>Every accepted grounding entry is stale.</code>;</li>
+<li>the <strong>versions</strong>, the current one first, each with its statement, type, author, and time;</li>
+<li><strong>links</strong> to other ideas (a link whose idea has gone is marked missing) and <strong>came from</strong>, which links the session and each turn the idea was drawn from (<code>#/x/ideation/session/&lt;id&gt;?turn=n</code> highlights that turn);</li>
+<li>your <strong>notes</strong>, edited in place like the notes on a paper page.</li>
+</ul>
+<p><img alt="An idea with grounding and two versions" src="images/ideation-idea.png" /></p>
+<p><img alt="An idea whose grounding has gone stale" src="images/ideation-idea-stale.png" /></p>
+<p><img alt="An idea with no grounding" src="images/ideation-idea-ungrounded.png" /></p>
+<p><strong>The trajectory</strong> (<code>#/x/ideation/idea/&lt;id&gt;/trajectory</code>, the <strong>Trajectory</strong> button on an idea) lists what the <a href="#the-trajectory">trajectory</a> returns as one time-ordered page: each version, the grounding that was accepted (a claim opens its paper at the claim), the conversation turns the idea came from, the ideas it derives from and led to (with their layer), each result with its outcome and runs (marked failed, dirty, or not reproducible), and the status changes that were proposed and decided. Every id is a link. Each result in an idea's <strong>Results</strong> section opens <strong>a result</strong> (<code>#/x/ideation/result/&lt;id&gt;</code>): the statement, the outcome, the version tested with its statement, and each run with its reproducibility note and its dirty or failed marks.</p>
+<p><img alt="The trajectory of an idea" src="images/ideation-trajectory.png" /></p>
+<p><strong>Edit</strong> changes the title, type, and statement. Before you save, the page says when the change makes a new version ("Changing the statement or the type makes version 3. Version 2 stays in the history below"); a new title alone keeps the version. <strong>Fork</strong> creates an idea with a <code>derived-from</code> link and no grounding. Adding grounding and links stays on the command line (<code>ideation ground</code>, <code>ideation link</code>) or comes from a conversation.</p>
+<p><strong>Sessions</strong> (<code>#/x/ideation/sessions</code>) lists conversations and starts one. <strong>A session</strong> (<code>#/x/ideation/session/&lt;id&gt;</code>) is the conversation: the turns in order, each person by name or id, and the assistant's replies with the same numbered citations as Ask (each <code>[[claim id]]</code> links to the claim, and the sources are listed under the reply). Under the person turn that produced them, the suggestions show the type, label, statement, and grounding with its quotes, and <strong>Accept</strong>, <strong>Edit and accept</strong> (an inline form for the type, label, and statement), and <strong>Drop</strong>. What the extraction dropped for a turn is listed under it with the reasons (grounding whose quote the target does not hold, a target the fact pack did not contain, an item dropped or accepted earlier). On a shared knowledge base the page says: "Every reader of this knowledge base can read this session and its suggestions." A suggestion whose grounding was dropped says so on its card.</p>
+<p><img alt="A conversation with suggestions under the turn that produced them" src="images/ideation-session.png" /></p>
+<p>The input box sends a turn on <strong>Say</strong> (or cmd or ctrl and enter). The page shows your turn at once, then streams the reply with the tools it calls, and draws the session again when the turn ends, so the suggestions appear under your turn. The box is disabled, with the reason beside it, while a turn is in progress in the session and when your role cannot write.</p>
+<p>Ideation suggestions are proposals, so they also appear on the core <strong>Review</strong> page, with a readable summary above the patch: the type, label, statement, grounding with quotes, and a link to the session and turn.</p>
+<p><img alt="An ideation suggestion on the Review page" src="images/ideation-review.png" /></p>
+<h3 id="roles-in-the-web-ui">Roles in the web UI<a class="anchor" href="#roles-in-the-web-ui" title="Permanent link">#</a></h3>
+<p>The routes are under <code>/api/x/ideation</code> (<a href="web-ui.html#json-api">JSON API</a>) and every write calls the function the command line calls, with the signed-in person as the actor. The extension has 35 routes. The role is the minimum the org server's gate asks for; the <a href="#sharing-and-roles">sharing rules</a> inside each operation can narrow it. A route with no role answers 403 on the org server.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Role</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /ideas</code></td>
+<td>reader</td>
+<td>The ideas, with filters <code>type</code>, <code>status</code>, <code>author</code>, <code>about</code>, <code>stale</code>, <code>layer</code>, and <code>limit</code></td>
+</tr>
+<tr>
+<td><code>POST /ideas</code></td>
+<td>contributor</td>
+<td>Creates an idea</td>
+</tr>
+<tr>
+<td><code>GET /ideas/&lt;id&gt;</code></td>
+<td>reader</td>
+<td>One idea, with <code>can</code>, the open <code>proposed_changes</code>, and <code>layer</code> for an upstream's idea</td>
+</tr>
+<tr>
+<td><code>PUT /ideas/&lt;id&gt;</code></td>
+<td>contributor</td>
+<td>Edits the title, type, or statement; the answer says whether the version moved. For someone who does not author the idea it files an <code>ideation-edit</code> proposal and answers <code>status: filed</code></td>
+</tr>
+<tr>
+<td><code>PUT /ideas/&lt;id&gt;/status</code></td>
+<td>contributor</td>
+<td>Sets the status (a proposal for someone who does not author the idea)</td>
+</tr>
+<tr>
+<td><code>POST /ideas/&lt;id&gt;/ground</code></td>
+<td>contributor</td>
+<td>Adds grounding (<code>replace</code> is accepted)</td>
+</tr>
+<tr>
+<td><code>POST /ideas/&lt;id&gt;/unground</code></td>
+<td>contributor</td>
+<td>Removes the grounding for a target</td>
+</tr>
+<tr>
+<td><code>POST /ideas/&lt;id&gt;/link</code></td>
+<td>contributor</td>
+<td>Adds a link (<code>remove</code> unlinks)</td>
+</tr>
+<tr>
+<td><code>POST /ideas/&lt;id&gt;/fork</code></td>
+<td>contributor</td>
+<td>Creates an idea that derives from this one</td>
+</tr>
+<tr>
+<td><code>POST /ideas/&lt;id&gt;/contribute</code></td>
+<td>contributor</td>
+<td>Contributes the idea to an upstream (<code>to</code>, <code>plan</code>); its authors and the maintainers only</td>
+</tr>
+<tr>
+<td><code>PUT /ideas/&lt;id&gt;/notes</code></td>
+<td>contributor</td>
+<td>Sets the idea's <code>## Notes</code>; its authors and the maintainers only</td>
+</tr>
+<tr>
+<td><code>GET /ideas/&lt;id&gt;/trajectory</code></td>
+<td>reader</td>
+<td>The idea's <a href="#the-trajectory">trajectory</a></td>
+</tr>
+<tr>
+<td><code>GET /results</code></td>
+<td>reader</td>
+<td>The results, with filters <code>idea</code> and <code>limit</code></td>
+</tr>
+<tr>
+<td><code>GET /results/&lt;id&gt;</code></td>
+<td>reader</td>
+<td>One result with each run's reproducibility note</td>
+</tr>
+<tr>
+<td><code>GET /sessions</code></td>
+<td>reader</td>
+<td>The sessions, newest first</td>
+</tr>
+<tr>
+<td><code>POST /sessions</code></td>
+<td>contributor</td>
+<td>Starts a session (<code>kind: "group"</code> for a group session)</td>
+</tr>
+<tr>
+<td><code>GET /sessions/&lt;id&gt;</code></td>
+<td>reader</td>
+<td>All turns, each suggestion's state and decision, the drops recorded for each turn, <code>turn_records</code>, <code>in_progress</code>, <code>closed</code>, <code>my_notes</code>, and a digest</td>
+</tr>
+<tr>
+<td><code>GET /sessions/&lt;id&gt;/state</code></td>
+<td>reader</td>
+<td>The number of turns, <code>closed</code>, <code>in_progress</code>, and the digest, for polling</td>
+</tr>
+<tr>
+<td><code>POST /sessions/&lt;id&gt;/say</code></td>
+<td>contributor</td>
+<td>Starts a <a href="#a-turn">turn</a> and answers <code>{"id": ...}</code> for the stream; calls a model</td>
+</tr>
+<tr>
+<td><code>PUT /sessions/&lt;id&gt;/notes</code></td>
+<td>contributor</td>
+<td>Sets the session's <code>## Notes</code>; people who spoke in it and the maintainers only</td>
+</tr>
+<tr>
+<td><code>PUT /sessions/&lt;id&gt;/my-notes</code></td>
+<td>reader</td>
+<td>Your own private notes on a session (empty text clears them)</td>
+</tr>
+<tr>
+<td><code>POST /sessions/&lt;id&gt;/recap</code></td>
+<td>contributor</td>
+<td>Writes a recap (<code>plan: true</code> answers with the estimate); calls a model</td>
+</tr>
+<tr>
+<td><code>POST /sessions/&lt;id&gt;/close</code>, <code>POST /sessions/&lt;id&gt;/reopen</code></td>
+<td>contributor</td>
+<td>Closes or reopens a session; a maintainer, or the person who started or first spoke in it</td>
+</tr>
+<tr>
+<td><code>GET /suggestions</code></td>
+<td>reader</td>
+<td>The open ideation proposals, each with <code>can</code></td>
+</tr>
+<tr>
+<td><code>POST /suggestions/&lt;id&gt;/accept</code></td>
+<td>contributor</td>
+<td>Accepts a proposal (optional <code>label</code>, <code>statement</code>, <code>type</code>)</td>
+</tr>
+<tr>
+<td><code>POST /suggestions/&lt;id&gt;/drop</code></td>
+<td>contributor</td>
+<td>Drops a proposal</td>
+</tr>
+<tr>
+<td><code>GET /transcripts</code></td>
+<td>contributor</td>
+<td>The unpublished transcripts you may review</td>
+</tr>
+<tr>
+<td><code>POST /transcripts</code></td>
+<td>contributor</td>
+<td>Uploads a transcript (an upload route taking <code>file</code>, <code>title</code>, <code>format</code>)</td>
+</tr>
+<tr>
+<td><code>GET /transcripts/&lt;id&gt;</code></td>
+<td>contributor</td>
+<td>A transcript's turns, mapping, redactions, and suggestions</td>
+</tr>
+<tr>
+<td><code>PUT /transcripts/&lt;id&gt;/map</code></td>
+<td>contributor</td>
+<td>Maps a speaker label</td>
+</tr>
+<tr>
+<td><code>POST /transcripts/&lt;id&gt;/redact</code></td>
+<td>contributor</td>
+<td>One redaction step</td>
+</tr>
+<tr>
+<td><code>POST /transcripts/&lt;id&gt;/suggest</code></td>
+<td>contributor</td>
+<td>The model redaction pass (<code>plan: true</code> answers with the estimate); calls a model and needs <code>transcript_redact_model = true</code></td>
+</tr>
+<tr>
+<td><code>POST /transcripts/&lt;id&gt;/publish</code></td>
+<td>contributor</td>
+<td>Publishes the transcript as a session</td>
+</tr>
+<tr>
+<td><code>POST /transcripts/&lt;id&gt;/discard</code></td>
+<td>contributor</td>
+<td>Deletes the unpublished transcript</td>
+</tr>
+</tbody>
+</table>
+<p>The transcript routes are at the contributor role even for reading, since a transcript holds raw meeting text. The rule that only the importer and the maintainers may review one is enforced inside the operations, and a refusal answers 400 with the reason. There is no route that records a result or extracts ideas from a transcript: the CLI and the tools do those.</p>
+<p>A write that an operation refuses answers 400 with its message, and so does a write the <a href="#sharing-and-roles">roles</a> do not allow that person (the route's own role check answers 403 first). <code>GET /ideas/&lt;id&gt;</code>, <code>GET /sessions/&lt;id&gt;</code>, and <code>GET /suggestions</code> carry a <code>can</code> object (<code>{allowed, reason}</code> per action) that the page uses to hide and disable controls, and <code>GET /ideas/&lt;id&gt;</code> lists the open <code>proposed_changes</code>. On the org server, the change is committed to the knowledge base's repository like any other write made in the server, and the audit log records who and which record, never the text.</p>
+<p><code>POST /sessions/&lt;id&gt;/say</code> starts the turn in the background and answers <code>{"id": ...}</code>; the page reads <code>GET /api/stream/&lt;id&gt;</code>, the stream Ask uses. The events are the reply's <code>text</code> deltas, <code>tool_use</code>, <code>tool_result</code>, <code>notice</code>, and <code>final</code>, the reply's own end as <code>reply_result</code> (or <code>reply_error</code>), and then one <code>ideation</code> event with the turn's result (<code>status</code>, <code>reply</code>, <code>suggested</code>, <code>dropped</code>, <code>notes</code>, <code>cost_usd</code>), which ends the stream. On the org server only the person who started the turn can read the stream, a maintainer included, and the turn runs on the server's provider within <code>limits.ask_budget_usd</code> and <code>jobs.max_concurrent_asks</code>, as Ask does.</p>
+<h2 id="from-an-agent">From an agent<a class="anchor" href="#from-an-agent" title="Permanent link">#</a></h2>
+<p>The MCP server and Ask add these tools for a knowledge base that enables ideation, and an instruction paragraph that explains ids, versions, statuses, grounding, sessions, results, and transcripts. The extension registers fourteen tools. Five are read-only and need the reader role, and Ask may call four of them (<code>transcripts</code> is not offered to Ask). The other nine need the contributor role. Three of them call a model and are marked paid: on the org server a paid tool needs the server's model key and takes one of the <code>jobs.max_concurrent_asks</code> slots, and its budget is held to <code>limits.ask_budget_usd</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Role</th>
+<th>Ask may call</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ideas</code></td>
+<td>reader</td>
+<td>yes</td>
+<td>Lists ideas, newest change first. Filters: <code>type</code>, <code>status</code>, <code>author</code>, <code>about</code> (a concept slug), <code>stale</code>, and <code>limit</code> (default 50); with upstreams also <code>layer</code></td>
+</tr>
+<tr>
+<td><code>sessions</code></td>
+<td>reader</td>
+<td>yes</td>
+<td>Lists conversation sessions, newest first, with participants and counts. <code>get</code> on a session id returns its turns and suggestion statuses</td>
+</tr>
+<tr>
+<td><code>results</code></td>
+<td>reader</td>
+<td>yes</td>
+<td>Lists results, newest first, with the idea and version each tests, its outcome, statement, run count, and <code>orphaned</code>. Filters: <code>idea</code> and <code>limit</code> (default 50). <code>get</code> on a result id returns it with each run's reproducibility note</td>
+</tr>
+<tr>
+<td><code>trajectory</code></td>
+<td>reader</td>
+<td>yes</td>
+<td>The time-ordered events of an idea: versions, grounding, sessions, related ideas, results, and decided status proposals</td>
+</tr>
+<tr>
+<td><code>transcripts</code></td>
+<td>reader</td>
+<td>no</td>
+<td>Lists the meeting transcripts waiting for review (id, title, state, counts, importer), never any text. A contributor sees only their own, a maintainer sees all</td>
+</tr>
+<tr>
+<td><code>idea_suggest</code></td>
+<td>contributor</td>
+<td>no</td>
+<td>Files an <code>ideation-suggest</code> proposal: <code>type</code>, <code>label</code> (the title), <code>statement</code>, <code>rationale</code>, and optionally <code>grounding</code> entries, <code>session</code>, and <code>turns</code>. The whole patch is checked before it is filed. The argument is <code>label</code> because the tool schema tidy drops a property named <code>title</code>. The result lists grounding entries whose quote does not check today</td>
+</tr>
+<tr>
+<td><code>idea_ground</code></td>
+<td>contributor</td>
+<td>no</td>
+<td>Files an <code>ideation-ground</code> proposal: <code>idea_id</code>, <code>target</code>, <code>relation</code>, <code>evidence</code>, <code>rationale</code>, and optionally <code>layer</code> (local or a configured upstream), <code>location</code>, and <code>target_kind</code></td>
+</tr>
+<tr>
+<td><code>idea_edit</code></td>
+<td>contributor</td>
+<td>no</td>
+<td>Files an <code>ideation-edit</code> proposal for an author or a maintainer to accept: <code>idea_id</code>, <code>rationale</code>, and any of <code>label</code> (the title), <code>statement</code>, <code>type</code>, <code>status</code>, <code>add_links</code>, <code>remove_links</code>. It never changes the idea. A change to the statement or type is refused at acceptance when the idea has moved to a later version</td>
+</tr>
+<tr>
+<td><code>idea_contribute</code></td>
+<td>contributor</td>
+<td>no</td>
+<td>Contributes an idea to an upstream (<code>idea_id</code>, <code>to</code>, <code>plan</code>); see <a href="#contributing-an-idea">Contributing an idea</a></td>
+</tr>
+<tr>
+<td><code>session_new</code></td>
+<td>contributor</td>
+<td>no</td>
+<td>Starts a session titled <code>label</code> for the acting user; <code>group</code> true starts a <a href="#group-sessions">group session</a></td>
+</tr>
+<tr>
+<td><code>session_say</code></td>
+<td>contributor, paid</td>
+<td>no</td>
+<td>Runs a <a href="#a-turn">conversation turn</a> for the acting user and returns the reply, the filed suggestions, what was dropped, and the cost</td>
+</tr>
+<tr>
+<td><code>session_recap</code></td>
+<td>contributor, paid</td>
+<td>no</td>
+<td>Writes a <a href="#group-sessions">recap</a> of a session (<code>session</code>, <code>plan</code>); <code>plan</code> true returns the estimate and calls no model</td>
+</tr>
+<tr>
+<td><code>result_record</code></td>
+<td>contributor</td>
+<td>no</td>
+<td>Records a result from run exports: <code>tests</code> (<code>&lt;idea id&gt;@&lt;n&gt;</code>, or empty when the exports name exactly one), <code>outcome</code>, <code>statement</code>, and <code>runs</code>, a list of <code>acadus-run/1</code> or <code>acadus-run/2</code> objects; <code>allow_failed_runs</code> accepts failed runs. Files an <code>ideation-status</code> proposal when the result earns one and never changes a status. The result is <code>{status, result, status_proposal}</code>, or a failure with the reason</td>
+</tr>
+<tr>
+<td><code>transcript_extract</code></td>
+<td>contributor, paid</td>
+<td>no</td>
+<td>Files <code>ideation-suggest</code> proposals from a published transcript session (<code>session</code>, <code>plan</code>, <code>budget_usd</code>); see <a href="#drawing-ideas-out-of-a-transcript">Drawing ideas out of a transcript</a></td>
+</tr>
+</tbody>
+</table>
+<p><code>get</code> is a core tool: on an idea id it returns the frontmatter, the current version, every earlier version, the <code>grounding</code> (accepted entries, each with the target's label, kind, and layer, and <code>stale</code> with a reason, or <code>verified: false</code> when the layer cannot be read), the <code>suggested_grounding</code>, the links with their titles (<code>missing: true</code> for one whose idea has gone), <code>grounded</code>, <code>ref</code> (the idea version's link, see <a href="#ids-and-links">Ids and links</a>), and <code>results</code>. There is no separate <code>idea</code> tool.</p>
+<p>A suggestion an agent filed that a person already dropped is not filed again; the result says <code>filed: false</code>.</p>
+<h2 id="a-worked-example">A worked example<a class="anchor" href="#a-worked-example" title="Permanent link">#</a></h2>
+<p>A knowledge base with no papers subscribes to a lab's knowledge base and records a hypothesis grounded on one of the lab's claims.</p>
+<pre><code class="language-sh">acadus-kb init review-ideas &amp;&amp; cd review-ideas
+acadus-kb extensions enable ideation
+# add [[upstreams]] with name = &quot;lab&quot; and path = &quot;../lab-kb&quot; to acadus-kb.toml, then
+acadus-kb pull
+
+acadus-kb ideation new --type hypothesis --title &quot;Bots shorten review&quot; \
+    --statement &quot;Triage bots shorten review latency in teams of every size.&quot;
+# Created idea-bots-shorten-review-3k2q7x (hypothesis, draft). No grounding yet.
+
+acadus-kb ideation ground idea-bots-shorten-review-3k2q7x lovelace2025targetreview-c5skct#c1 \
+    --layer lab --relation supports \
+    --evidence &quot;Review latency dropped by half when bots triaged pull requests in our field deployment.&quot;
+acadus-kb ideation ground idea-bots-shorten-review-3k2q7x lovelace2025targetreview-c5skct#c1 \
+    --layer lab --relation contests --evidence &quot;Bots made every review slower for everyone.&quot;
+# failure: the evidence is not text the claim holds
+
+acadus-kb ideation edit idea-bots-shorten-review-3k2q7x \
+    --statement &quot;Triage bots shorten review latency in field deployments.&quot;
+# version 1 to 2; the first statement stays in `versions`
+</code></pre>
+<p>An agent then files <code>idea_suggest</code> with a related question and a grounding entry; <code>acadus-kb ideation suggestions</code> shows it and <code>acadus-kb ideation accept PROPOSAL_ID --label "..."</code> turns it into a record, with its own id and no version above 1.</p>
+    
+  </article>
+  <nav class="pager"><a href="vocabulary.html"><span>previous</span>Vocabulary</a><a href="mcp.html" style="text-align:right"><span>next</span>MCP server</a></nav>
+</main>
+</div>
+</body>
+</html>

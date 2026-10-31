@@ -1,0 +1,1196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html" aria-current="page"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Configuration</b><span>docs/configuration.md</span></div>
+    <h1 id="configuration">Configuration<a class="anchor" href="#configuration" title="Permanent link">#</a></h1>
+<p><code>acadus-kb.toml</code> sits at the root of the knowledge base. Every key has a
+default, so a file needs only the keys it changes. <code>acadus-kb init</code> writes a
+starter file with the common ones.</p>
+<h2 id="knowledge-base">Knowledge base<a class="anchor" href="#knowledge-base" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kb.name</code></td>
+<td>folder name</td>
+<td>Title for the web UI, briefs, and the Quartz home page</td>
+</tr>
+<tr>
+<td><code>kb.shard_papers_by_year</code></td>
+<td><code>false</code></td>
+<td>Store papers as <code>papers/&lt;year&gt;/&lt;id&gt;.md</code></td>
+</tr>
+<tr>
+<td><code>kb.id</code></td>
+<td>none</td>
+<td>The knowledge base's identifier, <code>kb-</code> and 26 characters of Crockford base32 (<code>0-9</code>, <code>a-z</code> without <code>i</code>, <code>l</code>, <code>o</code>, <code>u</code>) from 128 random bits, for example <code>kb-01jb3k9x4q8m2r7t5v6w0y1z2a</code>. It names the knowledge base, never its folder, server, or slug, so it survives a move, a rename, and a clone. It is written only when something needs it: <code>acadus-kb id --create</code>, or <code>acadus-kb extensions enable ideation</code>. <code>init</code> does not write one, so a knowledge base that never needs an id keeps its config as it is. The write is committed on its own when the config has no other uncommitted change, since mirrors, the org server, and clones read the committed file. A copy of the folder carries the same id; <code>acadus-kb id --reset</code> gives a copy its own, and <code>doctor</code> warns when this knowledge base and its upstreams (or two upstreams) report the same one. A mirror made by <code>pull</code> carries its upstream's configuration, and <code>acadus-kb upstreams</code> shows the id read from it to a knowledge base that enables an extension or has an id of its own</td>
+</tr>
+<tr>
+<td><code>kb.kind</code></td>
+<td><code>personal</code></td>
+<td><code>personal</code> keeps reading status, notes, and focus concepts in the records and this file. <code>shared</code> keeps them per person in an overlay, so records carry no <code>reading</code> block and <code>## Notes</code> is the team's. A personal knowledge base keeps that state in its records and config (and commits it); a shared one keeps it in the git-ignored <code>overlay/</code> folder, or in a server's database. Change the kind with <code>acadus-kb kind set</code>, which moves the data; editing the key by hand does not. See <a href="architecture.html#personal-state-and-knowledge-base-kinds">architecture.md</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="model-provider">Model provider<a class="anchor" href="#model-provider" title="Permanent link">#</a></h2>
+<p><code>provider.kind</code> picks how model calls are made.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Calls go through</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude-cli</code> (default)</td>
+<td><code>claude -p</code>, one subprocess per call</td>
+<td>Claude Code logged in, or <code>ANTHROPIC_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>codex-cli</code></td>
+<td><code>codex exec</code>, one subprocess per call</td>
+<td>The Codex CLI logged in with a ChatGPT plan (<code>codex login</code>) or an OpenAI API key</td>
+</tr>
+<tr>
+<td><code>anthropic-sdk</code></td>
+<td>The Anthropic Messages API, with Message Batches for large backfills</td>
+<td>The <code>sdk</code> extra (<code>pip install acadus-kb[sdk]</code>) and <code>ANTHROPIC_API_KEY</code>, or <code>provider.base_url</code> and <code>provider.api_key_env</code> for a gateway</td>
+</tr>
+<tr>
+<td><code>openai-compatible</code></td>
+<td>A chat-completions endpoint: OpenAI, a LiteLLM proxy, vLLM, JetBrains Central's OpenAI wire, or any other</td>
+<td><code>provider.base_url</code> (or <code>provider.base_url_env</code>) and usually an API key</td>
+</tr>
+</tbody>
+</table>
+<p>JetBrains Central's OpenAI wire serves OpenAI models. Claude models, Opus 5.5
+for Ask included, are reached through Central's Anthropic wire, so a setup
+that wants Claude through Central uses <code>anthropic-sdk</code> with <code>provider.base_url_env</code>
+pointing at that URL. Both kinds run cards, the light calls, synthesis, and the
+Ask harness.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>provider.kind</code></td>
+<td><code>claude-cli</code></td>
+<td><code>claude-cli</code>, <code>codex-cli</code>, <code>anthropic-sdk</code>, or <code>openai-compatible</code></td>
+</tr>
+<tr>
+<td><code>provider.claude_bin</code></td>
+<td><code>claude</code></td>
+<td>Path or name of the Claude Code binary (<code>claude-cli</code>)</td>
+</tr>
+<tr>
+<td><code>provider.codex_bin</code></td>
+<td><code>codex</code></td>
+<td>Path or name of the Codex CLI binary (<code>codex-cli</code>)</td>
+</tr>
+<tr>
+<td><code>provider.codex_home</code></td>
+<td>unset</td>
+<td>A Codex home for the calls, set as <code>CODEX_HOME</code> (<code>codex-cli</code>). Unset means your own <code>~/.codex</code> login; see <a href="#the-codex-cli-provider">the <code>codex-cli</code> provider</a></td>
+</tr>
+<tr>
+<td><code>provider.model_card</code></td>
+<td><code>claude-sonnet-5-5</code></td>
+<td>Model for cards</td>
+</tr>
+<tr>
+<td><code>provider.model_light</code></td>
+<td><code>claude-sonnet-5-5</code></td>
+<td>Alias adjudication, completion, claim pairing, hygiene</td>
+</tr>
+<tr>
+<td><code>provider.model_synth</code></td>
+<td><code>claude-sonnet-5-5</code></td>
+<td>Concept state, challenge narratives, deltas, briefs</td>
+</tr>
+<tr>
+<td><code>provider.model_ask</code></td>
+<td><code>claude-opus-5-5</code></td>
+<td>Model for the Ask harness and for Ask through <code>codex exec</code> (<code>web.ask_engine</code>, below). Ask through <code>claude -p</code> keeps using <code>model_synth</code> and <code>effort</code>, as before</td>
+</tr>
+<tr>
+<td><code>provider.effort_card</code></td>
+<td><code>high</code></td>
+<td>Effort for cards: <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, or <code>max</code>. Without this key the older <code>provider.effort</code> applies, then <code>high</code></td>
+</tr>
+<tr>
+<td><code>provider.effort_light</code></td>
+<td><code>low</code></td>
+<td>Effort for the light calls</td>
+</tr>
+<tr>
+<td><code>provider.effort_synth</code></td>
+<td><code>medium</code></td>
+<td>Effort for synthesis, deltas, and briefs. Without this key the older <code>provider.effort</code> applies, then <code>medium</code></td>
+</tr>
+<tr>
+<td><code>provider.effort_ask</code></td>
+<td><code>high</code></td>
+<td>Effort for the Ask harness, with <code>model_ask</code></td>
+</tr>
+<tr>
+<td><code>provider.effort</code></td>
+<td>unset</td>
+<td>The effort of releases before the per-stage keys. A config that sets only this key keeps its meaning: it applies to cards and synthesis</td>
+</tr>
+<tr>
+<td><code>provider.send_effort</code></td>
+<td><code>true</code></td>
+<td><code>false</code> stops <code>anthropic-sdk</code> and <code>openai-compatible</code> from sending the effort at all</td>
+</tr>
+<tr>
+<td><code>provider.concurrency</code></td>
+<td><code>4</code></td>
+<td>Card calls at once</td>
+</tr>
+<tr>
+<td><code>provider.retries</code></td>
+<td><code>3</code></td>
+<td>Attempts per call. <code>claude-cli</code> and <code>codex-cli</code> retry the process; <code>openai-compatible</code> retries a request after a 429, a 5xx, or a network error</td>
+</tr>
+<tr>
+<td><code>provider.retry_backoff_s</code></td>
+<td><code>2</code></td>
+<td>Base of the exponential backoff between retries</td>
+</tr>
+<tr>
+<td><code>provider.max_budget_usd_per_call</code></td>
+<td><code>0.50</code></td>
+<td>Passed as <code>--max-budget-usd</code> (<code>claude-cli</code>); raise it for long papers</td>
+</tr>
+<tr>
+<td><code>provider.isolation</code></td>
+<td><code>auto</code></td>
+<td><code>bare</code> when <code>ANTHROPIC_API_KEY</code> is set, else <code>safe-mode</code>. Both keep your own Claude Code customizations out of the calls (<code>claude-cli</code>)</td>
+</tr>
+<tr>
+<td><code>provider.max_turns</code></td>
+<td><code>2</code></td>
+<td>Passed as <code>--max-turns</code>; raised by one per retry (up to 4) after <code>error_max_turns</code> (<code>claude-cli</code>)</td>
+</tr>
+<tr>
+<td><code>provider.timeout_s</code></td>
+<td><code>600</code></td>
+<td>Per-call timeout</td>
+</tr>
+<tr>
+<td><code>provider.stream</code></td>
+<td><code>true</code></td>
+<td><code>anthropic-sdk</code> and <code>openai-compatible</code> stream the Ask harness's replies so text reaches the page as it is written. <code>false</code> sends plain requests. An endpoint that rejects streaming is detected and gets plain requests automatically</td>
+</tr>
+<tr>
+<td><code>provider.max_output_tokens</code></td>
+<td><code>64000</code></td>
+<td>Output limit per call for <code>anthropic-sdk</code> and <code>openai-compatible</code>. Thinking tokens count against it, so a card at <code>effort_card = "high"</code> needs the room. <code>anthropic-sdk</code> streams every request whose limit is above the SDK's non-streaming threshold (21333 tokens, or a model's own lower limit), which includes the default; <code>openai-compatible</code> sends it as <code>max_tokens</code> or <code>max_completion_tokens</code>, whichever the endpoint accepts. An endpoint's 400 that says the value is over the model's limit is retried once with the stated limit (else half, at least 4096) and the working value is remembered per endpoint and model</td>
+</tr>
+<tr>
+<td><code>provider.batch</code>, <code>provider.batch_min</code></td>
+<td><code>false</code>, <code>20</code></td>
+<td>Message Batches for cards, with the <code>anthropic-sdk</code> provider</td>
+</tr>
+<tr>
+<td><code>pricing."&lt;model&gt;"</code></td>
+<td>see below</td>
+<td><code>input</code> and <code>output</code> USD per million tokens, for estimates, budgets, and costs computed by <code>anthropic-sdk</code> and <code>openai-compatible</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="models-and-prices">Models and prices<a class="anchor" href="#models-and-prices" title="Permanent link">#</a></h3>
+<p>New knowledge bases start with Sonnet 5.5 for cards, the light calls, and
+synthesis, and Opus 5.5 for Ask. <code>acadus-kb init</code> writes these into
+<code>acadus-kb.toml</code>. An existing knowledge base keeps the models its file pins;
+a key the file omits takes the default above.</p>
+<p>With <code>provider.kind = "codex-cli"</code>, the model keys the file omits default to
+Codex models instead, since Codex with a ChatGPT login refuses Claude model
+ids: <code>gpt-6-sol</code> for cards and synthesis, <code>gpt-6-luna</code> for the light calls,
+and <code>gpt-6-astra</code> for Ask. <code>acadus-kb init --provider codex-cli</code> writes these
+into the file. Run <code>codex</code> and type <code>/model</code> to see the models your plan offers.</p>
+<p>The built-in <code>[pricing]</code> table lists these models (USD per million input and
+output tokens):</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude-sonnet-5-5</code></td>
+<td>2.00</td>
+<td>10.00</td>
+</tr>
+<tr>
+<td><code>claude-opus-5-5</code></td>
+<td>4.00</td>
+<td>20.00</td>
+</tr>
+<tr>
+<td><code>claude-haiku-5-5</code></td>
+<td>0.10</td>
+<td>0.50</td>
+</tr>
+<tr>
+<td><code>claude-sonnet-5</code></td>
+<td>2.00</td>
+<td>10.00</td>
+</tr>
+<tr>
+<td><code>claude-opus-5</code></td>
+<td>5.00</td>
+<td>25.00</td>
+</tr>
+<tr>
+<td><code>claude-haiku-4-5-20251001</code></td>
+<td>1.00</td>
+<td>5.00</td>
+</tr>
+</tbody>
+</table>
+<p>Add any other model to your own file. A model id with a slash needs quotes:</p>
+<pre><code class="language-toml">[pricing.&quot;vendor/custom-model&quot;]
+input = 1.0
+output = 4.0
+</code></pre>
+<p><code>sync --plan</code> estimates a model that is not listed at the Sonnet 5.5 price
+and names it under <code>unpriced_models</code>. The Claude CLI reports each call's real
+cost, so a budget works with any model there. <code>anthropic-sdk</code> and
+<code>openai-compatible</code> (and <code>codex-cli</code>) compute cost from this table: a model that is not listed
+has no cost (the run log records <code>null</code>), and a run with <code>--budget-usd</code> and
+such a model refuses to start, naming the model and the key to add. With
+<code>openai-compatible</code>, a LiteLLM proxy's <code>x-litellm-response-cost</code> header
+supplies the cost of an unlisted model when no budget is set.</p>
+<h3 id="a-model-change-does-not-make-results-stale">A model change does not make results stale<a class="anchor" href="#a-model-change-does-not-make-results-stale" title="Permanent link">#</a></h3>
+<p>A stage result counts as stale when its prompt file, its schema, its code
+version, or its input text changes. The model id is not part of that check:
+changing <code>provider.model_card</code> leaves every card current, and <code>sync --plan</code>
+reports <code>cards_older_model</code> (how many cards were made with another model,
+and which). Each stage record in a paper's frontmatter stores the <code>model</code>
+that produced it. To redo cards with the new model on purpose, use
+<code>acadus-kb recard</code> (see <a href="cli.html">cli.md</a>). Records written before this rule,
+whose version hash included the model id, still count as current.</p>
+<h3 id="the-codex-cli-provider">The <code>codex-cli</code> provider<a class="anchor" href="#the-codex-cli-provider" title="Permanent link">#</a></h3>
+<p><code>codex-cli</code> runs each call as <code>codex exec</code>, so a ChatGPT plan that includes
+Codex can build the knowledge base. Log in once with <code>codex login</code>; an OpenAI
+API key login works too. Each call runs from a fresh temporary directory with
+a read-only sandbox, the stage's prompt in place of Codex's own instructions
+(<code>model_instructions_file</code>), the paper text on stdin, and <code>--output-schema</code>
+for the reply. Your <code>config.toml</code>, exec-policy rules, project <code>AGENTS.md</code>
+files, hooks, the shell tool, web search, and Codex's other agent features
+are switched off for the call.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>provider.codex_bin</code></td>
+<td><code>codex</code></td>
+<td>The binary. Tested with Codex CLI 0.157.1</td>
+</tr>
+<tr>
+<td><code>provider.codex_home</code></td>
+<td>unset</td>
+<td>A separate Codex home, passed as <code>CODEX_HOME</code></td>
+</tr>
+<tr>
+<td><code>provider.timeout_s</code></td>
+<td><code>600</code></td>
+<td>Per-call timeout</td>
+</tr>
+</tbody>
+</table>
+<p>Codex always adds the global <code>AGENTS.md</code> in its home (<code>~/.codex/AGENTS.md</code>)
+to a call, and has no switch to turn that off. When that file holds coding
+instructions you would rather keep out of extraction, give the calls their
+own home and log in there once:</p>
+<pre><code class="language-sh">mkdir -p ~/.acadus-kb/codex-home
+CODEX_HOME=~/.acadus-kb/codex-home codex login
+</code></pre>
+<pre><code class="language-toml">[provider]
+kind = &quot;codex-cli&quot;
+codex_home = &quot;~/.acadus-kb/codex-home&quot;
+</code></pre>
+<p><code>acadus-kb doctor</code> warns when a global <code>AGENTS.md</code> would reach the calls, and
+<code>doctor --smoke</code> checks whether the model can see it. <code>--output-schema</code>
+accepts only OpenAI strict schemas, so optional properties are sent as
+nullable and the added nulls are removed before the reply is validated, as
+with <code>openai-compatible</code>. The effort keys are passed as
+<code>model_reasoning_effort</code>. Codex reports tokens but no cost, so cost comes from
+<code>[pricing]</code> when the model is listed and is unknown otherwise. With a ChatGPT
+login the calls count against the plan's usage limits and are not billed per
+token; a usage-limit error stops the stage.</p>
+<h3 id="the-anthropic-sdk-provider">The <code>anthropic-sdk</code> provider<a class="anchor" href="#the-anthropic-sdk-provider" title="Permanent link">#</a></h3>
+<p>By default the SDK reads its own environment: <code>ANTHROPIC_API_KEY</code> (or
+<code>ANTHROPIC_AUTH_TOKEN</code>) and <code>ANTHROPIC_BASE_URL</code>. Three keys override that, for
+a gateway such as JetBrains Central's Anthropic wire:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>provider.base_url</code></td>
+<td>unset</td>
+<td>The API base URL, passed to the SDK client. Unset means the SDK's own resolution</td>
+</tr>
+<tr>
+<td><code>provider.base_url_env</code></td>
+<td>unset</td>
+<td>Name of an environment variable that holds the URL. Use it when the URL carries a secret, as Central's does (<code>.../wire/&lt;secret&gt;/&lt;agent&gt;/&lt;route&gt;</code>). The variable wins over <code>provider.base_url</code> when it is set; a named variable that is empty and has no <code>base_url</code> to fall back on is an error that names it</td>
+</tr>
+<tr>
+<td><code>provider.api_key_env</code></td>
+<td>unset</td>
+<td>Name of the environment variable that holds the key, passed to the SDK client. Unset means <code>ANTHROPIC_API_KEY</code> or <code>ANTHROPIC_AUTH_TOKEN</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>provider.retries</code>, <code>provider.max_output_tokens</code> (default 64000; requests above
+21333 tokens are streamed, which the SDK requires), <code>provider.send_effort</code>,
+<code>provider.stream</code>, and <code>provider.batch*</code> apply as in the table above. Structured
+calls (cards and the other stages) use native structured outputs with the effort
+in <code>output_config.effort</code>. The Ask harness uses the same client for a tool loop
+on Opus 5.5 or Sonnet 5.5: it sends no <code>thinking</code> parameter (thinking is always
+on for those models), uses <code>tool_choice: auto</code> (a forced choice is a 400), puts
+the results of parallel tool calls in one user message, and hands the reply's
+content blocks back unchanged so thinking blocks keep their signatures.</p>
+<p>A base URL can hold a secret, so no output shows more than its scheme, host,
+and port. That covers <code>doctor</code>, error messages, attempt records and run logs,
+and the capability cache for <code>openai-compatible</code>. Put such a URL in the
+environment and name it with <code>base_url_env</code>, so the file you commit never
+contains it.</p>
+<h3 id="the-openai-compatible-provider">The <code>openai-compatible</code> provider<a class="anchor" href="#the-openai-compatible-provider" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>provider.base_url</code></td>
+<td>none, required unless <code>base_url_env</code> gives one</td>
+<td>The endpoint's base URL, for example <code>https://api.openai.com/v1</code>. Requests go to <code>&lt;base_url&gt;/chat/completions</code></td>
+</tr>
+<tr>
+<td><code>provider.base_url_env</code></td>
+<td>unset</td>
+<td>Name of an environment variable that holds the URL, for a gateway whose URL contains a secret (JetBrains Central's OpenAI wire has one in the path). The variable wins over <code>base_url</code> when set. Only scheme, host, and port are ever shown in output</td>
+</tr>
+<tr>
+<td><code>provider.api_key_env</code></td>
+<td><code>OPENAI_API_KEY</code></td>
+<td>Name of the environment variable that holds the key. The key goes only in the <code>Authorization: Bearer</code> header. It is never written to a log or an error message</td>
+</tr>
+<tr>
+<td><code>provider.extra_headers</code></td>
+<td><code>{}</code></td>
+<td>A table of extra request headers, for a gateway that wants its own token or routing header. Values are also kept out of errors</td>
+</tr>
+<tr>
+<td><code>provider.timeout_s</code></td>
+<td><code>600</code></td>
+<td>Read timeout per request</td>
+</tr>
+<tr>
+<td><code>provider.structured</code></td>
+<td><code>auto</code></td>
+<td><code>auto</code>, <code>json_schema</code>, <code>tool</code>, or <code>text</code> (below)</td>
+</tr>
+<tr>
+<td><code>provider.send_effort</code></td>
+<td><code>true</code></td>
+<td>Send <code>reasoning_effort</code></td>
+</tr>
+</tbody>
+</table>
+<p>Structured output is a ladder, tried from the strongest guarantee down:</p>
+<ol>
+<li><code>json_schema</code>: <code>response_format</code> with <code>type: json_schema</code> and <code>strict:
+   true</code>. Strict mode wants <code>additionalProperties: false</code> and every property
+   required. A schema with optional properties is sent as a transformed copy
+   in which they are required and nullable, and the nulls are removed from the
+   reply. A schema that cannot be expressed this way (an object without
+   declared properties) skips this rung.</li>
+<li><code>tool</code>: one function whose parameters are the schema, with <code>tool_choice:
+   "auto"</code> and an instruction to call it. A forced <code>tool_choice</code> is never
+   sent, because Sonnet 5.5 and Opus 5.5 answer it with a 400.</li>
+<li><code>text</code>: the schema goes in the system prompt, and the JSON is taken from
+   the reply, including a fenced block or an object inside prose.</li>
+</ol>
+<p>In every rung the result is validated against the original schema, and an
+invalid reply gets one repair turn that quotes the validation error. With
+<code>structured = "auto"</code>, an HTTP 400 or 422 moves to the next rung, and the
+first rung that works for an (endpoint, model) pair is remembered in
+<code>.acadus-kb/cache/provider-capabilities.json</code>, so the next calls start there.
+Delete the file, or run <code>doctor --smoke</code>, to probe from the top again. The
+other three values pin one rung and never fall back.</p>
+<p><code>reasoning_effort</code> is sent with the stage's effort. If the endpoint answers
+400 and names that field, the call is retried once without it, and the
+choice is remembered. A 400 that asks for <code>max_completion_tokens</code> in place
+of <code>max_tokens</code> is handled the same way. Calls that fail with 429, 5xx, or a
+network error are retried up to <code>provider.retries</code> times, waiting for the
+<code>Retry-After</code> header when there is one (at most 120 seconds). A 401 or 403
+is fatal: the stage starts no further calls and the sync ends as <code>partial</code>.</p>
+<p>Cost per call comes from <code>[pricing]</code> when the model is listed, otherwise from
+an <code>x-litellm-response-cost</code> response header, otherwise it is unknown. Input
+tokens that the endpoint reports as cached are counted at the input price.</p>
+<p>See <a href="getting-started.html#running-without-claude-code">getting-started.md</a> for
+worked examples.</p>
+<h2 id="cards-and-the-evidence-check">Cards and the evidence check<a class="anchor" href="#cards-and-the-evidence-check" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>card.max_input_tokens</code></td>
+<td><code>60000</code></td>
+<td>Text budget per card; longer papers keep whole sections up to it</td>
+</tr>
+<tr>
+<td><code>card.evidence_ratio</code></td>
+<td><code>0.90</code></td>
+<td>Fuzzy threshold for finding a quote in the text</td>
+</tr>
+<tr>
+<td><code>card.max_rejected_fraction</code></td>
+<td><code>0.40</code></td>
+<td>Above this share of rejected quotes, the card is retried once</td>
+</tr>
+<tr>
+<td><code>card.expected_output_tokens</code></td>
+<td><code>3000</code></td>
+<td>Output size assumed by cost estimates</td>
+</tr>
+<tr>
+<td><code>card.on_text_change</code></td>
+<td><code>verify</code></td>
+<td>What happens to a paper's card when its text changes (a new arXiv version replaced the old text). <code>verify</code>: keep the card when at least <code>card.evidence_ratio</code> of its quotes are in the new text (and there is at least one quote); otherwise card the paper again. <code>ask</code>: file a <code>reuse-card</code> proposal and wait for your decision. <code>recard</code>: always card again, as releases before the paper cache did. Needs no cache backend; see <a href="paper-cache.html#your-own-card-when-the-text-changes">paper-cache.md</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-paper-cache">The paper cache<a class="anchor" href="#the-paper-cache" title="Permanent link">#</a></h2>
+<p>Off by default. See <a href="paper-cache.html">paper-cache.md</a> for what a record stores,
+exact and near hits, and the policies.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cache.backend</code></td>
+<td><code>none</code></td>
+<td><code>none</code>, <code>folder</code>, or <code>server</code>. With <code>none</code> the card stage behaves as it did before the cache existed. A knowledge base that the org server hosts uses the server's cache whatever this says</td>
+</tr>
+<tr>
+<td><code>cache.path</code></td>
+<td><code>""</code></td>
+<td>The folder backend's directory, shared by every knowledge base that names it. <code>~</code> is expanded; a relative path is relative to the knowledge base</td>
+</tr>
+<tr>
+<td><code>cache.url</code></td>
+<td><code>""</code></td>
+<td>The server backend: the org server's base URL. <code>https://</code> only, except for a loopback address</td>
+</tr>
+<tr>
+<td><code>cache.token_env</code></td>
+<td><code>""</code></td>
+<td>The server backend: the name of the environment variable that holds a personal access token (<code>ACADUS_TOKEN</code> when empty). The token is never read from the config file</td>
+</tr>
+<tr>
+<td><code>cache.publish</code></td>
+<td><code>true</code></td>
+<td>Publish the cards this knowledge base pays for (only when a backend is set)</td>
+</tr>
+<tr>
+<td><code>cache.near_hit</code></td>
+<td><code>ask</code></td>
+<td><code>ask</code>: a near hit becomes a <code>reuse-card</code> proposal and the paper waits. <code>verify</code>: a near hit that shares a work id with the paper and keeps at least <code>card.evidence_ratio</code> of its quotes is reused automatically, any other becomes a proposal. <code>off</code>: no near hits. A paper's own card when its text changes follows <code>card.on_text_change</code> instead</td>
+</tr>
+<tr>
+<td><code>cache.near_hit_jaccard</code></td>
+<td><code>0.80</code></td>
+<td>Estimated text similarity at or above which a cached record is a near hit without a matching id or title</td>
+</tr>
+</tbody>
+</table>
+<h2 id="upstreams">Upstreams<a class="anchor" href="#upstreams" title="Permanent link">#</a></h2>
+<p>Other knowledge bases this one reads next to its own. See
+<a href="federation.html">federation.md</a> for pulling, layers, and your state on an
+upstream's papers.</p>
+<pre><code class="language-toml">[[upstreams]]
+name = &quot;hax&quot;
+url = &quot;https://kb.example.org/kb/hax&quot;
+token_env = &quot;ACADUS_HAX_TOKEN&quot;
+
+[[upstreams]]
+name = &quot;lab&quot;
+path = &quot;../lab-kb&quot;
+max_mb = 100
+
+[federation]
+upstreams_max_mb = 500
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>upstreams[].name</code></td>
+<td>required</td>
+<td>The layer's name: lower-case letters, digits, hyphens, and underscores, at most 40. <code>local</code> and <code>all</code> are reserved. It names the mirror folder and the SQL schema <code>up_&lt;name&gt;</code></td>
+</tr>
+<tr>
+<td><code>upstreams[].url</code></td>
+<td></td>
+<td>A hosted knowledge base's URL. The snapshot is <code>&lt;url&gt;/api/snapshot</code>. No credentials, query, or fragment in the URL; plain <code>http</code> only for a loopback address</td>
+</tr>
+<tr>
+<td><code>upstreams[].path</code></td>
+<td></td>
+<td>A local folder that holds a knowledge base, relative to this one or absolute. Exactly one of <code>url</code> and <code>path</code></td>
+</tr>
+<tr>
+<td><code>upstreams[].token_env</code></td>
+<td>none</td>
+<td>The name of the environment variable that holds the access token (sent as <code>Authorization: Bearer</code>). The token is never stored</td>
+</tr>
+<tr>
+<td><code>upstreams[].max_mb</code></td>
+<td><code>federation.upstreams_max_mb</code></td>
+<td>Size cap for this upstream's snapshot, as downloaded and as unpacked</td>
+</tr>
+<tr>
+<td><code>federation.upstreams_max_mb</code></td>
+<td><code>500</code></td>
+<td>The default size cap, in megabytes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="mappings">Mappings<a class="anchor" href="#mappings" title="Permanent link">#</a></h2>
+<p>Vocabulary mappings to the entries of upstreams; see
+<a href="vocabulary.html">vocabulary.md</a>.</p>
+<pre><code class="language-toml">[mappings]
+auto = true
+auto_budget_usd = 0.25
+min_confidence = 0.5
+candidates = 8
+batch = 30
+prefix = &quot;&quot;
+license = &quot;https://w3id.org/sssom/license/unspecified&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mappings.auto</code></td>
+<td><code>true</code></td>
+<td>After <code>acadus-kb pull</code> fetched something new from an upstream, run <code>mappings suggest</code> for it: lexical matches are free, and the model calls are light ones. <code>false</code> leaves suggestions to the command. <code>pull --offline</code> never suggests</td>
+</tr>
+<tr>
+<td><code>mappings.auto_budget_usd</code></td>
+<td><code>0.25</code></td>
+<td>The most that the run after a pull may spend, for each upstream the pull fetched</td>
+</tr>
+<tr>
+<td><code>mappings.min_confidence</code></td>
+<td><code>0.5</code></td>
+<td>The model's matches below this confidence are dropped</td>
+</tr>
+<tr>
+<td><code>mappings.candidates</code></td>
+<td><code>8</code></td>
+<td>Upstream entries shown to the model with each of yours</td>
+</tr>
+<tr>
+<td><code>mappings.batch</code></td>
+<td><code>30</code></td>
+<td>Entries per model call, at most 30</td>
+</tr>
+<tr>
+<td><code>mappings.prefix</code></td>
+<td>the knowledge base name</td>
+<td>The CURIE prefix for your entries in an SSSOM export (a challenge adds <code>-challenge</code>)</td>
+</tr>
+<tr>
+<td><code>mappings.license</code></td>
+<td><code>https://w3id.org/sssom/license/unspecified</code></td>
+<td>The <code>license</code> in the SSSOM header, which the format requires. The default is SSSOM's placeholder for an unspecified license</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>map</code> stage that makes the suggestions uses <code>provider.model_light</code> at
+<code>provider.effort_light</code>, like the other light calls. <code>resolve.fuzzy_accept</code> is
+also the label similarity at which a lexical match becomes an <code>exactMatch</code>.</p>
+<h2 id="vocabulary">Vocabulary<a class="anchor" href="#vocabulary" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>promotion.min_papers</code></td>
+<td><code>2</code></td>
+<td>Distinct supporting papers (by text) a candidate needs</td>
+</tr>
+<tr>
+<td><code>promotion.complete</code></td>
+<td><code>true</code></td>
+<td>Draft missing definitions, parents, and scopes for candidates at the threshold, inside every sync</td>
+</tr>
+<tr>
+<td><code>promotion.challenge_stances</code></td>
+<td><code>["raises", "evidences", "reframes"]</code></td>
+<td>Stances that state a challenge as a problem; a challenge with none of them waits for review</td>
+</tr>
+<tr>
+<td><code>resolve.fuzzy_cutoff</code>, <code>resolve.fuzzy_accept</code></td>
+<td><code>0.85</code>, <code>0.92</code></td>
+<td>Near-miss floor and automatic alias threshold</td>
+</tr>
+<tr>
+<td><code>resolve.adjudicate</code></td>
+<td><code>true</code></td>
+<td>The once-per-sync alias review call</td>
+</tr>
+<tr>
+<td><code>resolve.adjudicate_neighbors</code></td>
+<td><code>10</code></td>
+<td>Registry entries shown per candidate in that call</td>
+</tr>
+<tr>
+<td><code>hygiene.fuzzy_review</code></td>
+<td><code>0.80</code></td>
+<td>Label similarity that marks a pair for review</td>
+</tr>
+<tr>
+<td><code>hygiene.cooccurrence_review</code>, <code>hygiene.cooccurrence_min_shared</code></td>
+<td><code>0.60</code>, <code>5</code></td>
+<td>Paper-overlap Jaccard and minimum shared papers</td>
+</tr>
+<tr>
+<td><code>hygiene.split_above</code></td>
+<td><code>150</code></td>
+<td>Paper count that triggers a split proposal</td>
+</tr>
+<tr>
+<td><code>hygiene.pending_ttl_days</code></td>
+<td><code>180</code></td>
+<td>Age after which a single-paper candidate may be retired</td>
+</tr>
+</tbody>
+</table>
+<h2 id="synthesis-and-delta">Synthesis and delta<a class="anchor" href="#synthesis-and-delta" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>synthesis.auto</code></td>
+<td><code>true</code></td>
+<td>Synthesis inside <code>sync</code></td>
+</tr>
+<tr>
+<td><code>synthesis.concept_threshold_step</code></td>
+<td><code>5</code></td>
+<td>Paper-count step that triggers concept synthesis</td>
+</tr>
+<tr>
+<td><code>delta.auto</code></td>
+<td><code>true</code></td>
+<td>The delta stage for papers added later</td>
+</tr>
+<tr>
+<td><code>delta.min_existing</code></td>
+<td><code>3</code></td>
+<td>Carded papers the knowledge base needs before deltas run</td>
+</tr>
+<tr>
+<td><code>delta.neighbours</code></td>
+<td><code>8</code></td>
+<td>Neighbours a new paper is compared with</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reading-queue">Reading queue<a class="anchor" href="#reading-queue" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>queue.w_cited_by_read</code></td>
+<td><code>3.0</code></td>
+<td>Weight per read paper citing it</td>
+</tr>
+<tr>
+<td><code>queue.w_typed_mention_by_read</code></td>
+<td><code>2.0</code></td>
+<td>Weight per read paper with a typed edge to it</td>
+</tr>
+<tr>
+<td><code>queue.w_focus_overlap</code></td>
+<td><code>1.5</code></td>
+<td>Weight per concept inside <code>focus.concepts</code> or below them</td>
+</tr>
+<tr>
+<td><code>queue.w_recency</code>, <code>queue.recency_years</code></td>
+<td><code>1.0</code>, <code>5</code></td>
+<td>Linear recency over this horizon</td>
+</tr>
+<tr>
+<td><code>queue.include_external</code></td>
+<td><code>true</code></td>
+<td>List cited papers the knowledge base lacks</td>
+</tr>
+<tr>
+<td><code>focus.concepts</code></td>
+<td><code>[]</code></td>
+<td>Concept slugs the queue favours. In a shared knowledge base this key is empty and each person's focus concepts live in their overlay; manage either with <code>acadus-kb focus</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="sources-and-acquisition">Sources and acquisition<a class="anchor" href="#sources-and-acquisition" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sources.email</code></td>
+<td><code>""</code></td>
+<td>Contact sent to Crossref, OpenAlex, and Unpaywall (Unpaywall needs it)</td>
+</tr>
+<tr>
+<td><code>sources.bibtex.reading_status_field</code></td>
+<td><code>readstatus</code></td>
+<td>BibTeX field read as the reading status</td>
+</tr>
+<tr>
+<td><code>sources.bibtex.default_status</code></td>
+<td><code>unread</code></td>
+<td>The reading status of a <code>.bib</code> entry that has no such field</td>
+</tr>
+<tr>
+<td><code>sources.zotero.enabled</code></td>
+<td><code>false</code></td>
+<td>Include Zotero in every sync</td>
+</tr>
+<tr>
+<td><code>sources.zotero.mode</code></td>
+<td><code>local</code></td>
+<td><code>local</code> (read-only SQLite) or <code>api</code></td>
+</tr>
+<tr>
+<td><code>sources.zotero.library</code></td>
+<td><code>user</code></td>
+<td><code>user</code> or <code>group:&lt;id&gt;</code></td>
+</tr>
+<tr>
+<td><code>sources.zotero.data_dir</code></td>
+<td><code>~/Zotero</code></td>
+<td>Local mode only</td>
+</tr>
+<tr>
+<td><code>sources.zotero.user_id</code>, <code>sources.zotero.api_key_env</code></td>
+<td><code>""</code>, <code>ZOTERO_API_KEY</code></td>
+<td>API mode</td>
+</tr>
+<tr>
+<td><code>sources.zotero.collections</code></td>
+<td><code>[]</code></td>
+<td>Restrict to these collection names or keys; changing the list rescans from the start</td>
+</tr>
+<tr>
+<td><code>acquire.unpaywall</code></td>
+<td><code>true</code></td>
+<td>Try Unpaywall for papers with a DOI</td>
+</tr>
+<tr>
+<td><code>acquire.publisher_proxy</code></td>
+<td><code>""</code></td>
+<td>URL template with <code>{doi}</code> and <code>{url}</code>, for example <code>https://proxy.example.edu/login?url={url}</code></td>
+</tr>
+<tr>
+<td><code>acquire.publisher_headers</code></td>
+<td><code>{}</code></td>
+<td>Extra headers (cookies) for the proxy</td>
+</tr>
+<tr>
+<td><code>acquire.timeout_s</code></td>
+<td><code>60</code></td>
+<td>Download timeout</td>
+</tr>
+<tr>
+<td><code>network.offline</code></td>
+<td><code>false</code></td>
+<td>Same as <code>--offline</code> everywhere</td>
+</tr>
+<tr>
+<td><code>network.user_agent</code></td>
+<td><code>acadus-kb/1.0 (+https://github.com/JetBrains-Research/acadus-kb)</code></td>
+<td>The <code>User-Agent</code> of lookups and downloads, with <code>mailto:&lt;sources.email&gt;</code> appended when that is set. Requests to upstreams and the paper cache server send it too</td>
+</tr>
+</tbody>
+</table>
+<h2 id="extensions">Extensions<a class="anchor" href="#extensions" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>extensions.enabled</code></td>
+<td><code>[]</code></td>
+<td>The extensions this knowledge base uses, by name, in the order their tools are offered. <code>acadus-kb extensions enable NAME</code> and <code>disable NAME</code> edit it. A name that is not installed, or whose version range excludes this acadus-kb, is skipped and reported by <code>doctor</code></td>
+</tr>
+<tr>
+<td><code>&lt;name&gt;.*</code></td>
+<td>the extension's defaults</td>
+<td>An enabled extension reads its own settings from a table named after it, for example <code>[ideation]</code>. Its defaults apply under any key the table leaves out. An extension's model stages take <code>model</code> and <code>effort</code> keys there and fall back to a <code>provider</code> key (for example <code>model_synth</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="ideation">Ideation<a class="anchor" href="#ideation" title="Permanent link">#</a></h3>
+<p>The <code>[ideation]</code> table, read when the <a href="ideation.html">ideation extension</a> is enabled. Every key is optional. A budget key is a finite number of dollars, 0 or more, and a boolean key is a TOML <code>true</code> or <code>false</code>: a string such as <code>"false"</code>, a number, NaN, infinity, or a negative budget is an error that names the key. A caller's <code>--budget-usd</code> (or a route's or a tool's <code>budget_usd</code>) lowers the budget key and never raises it; the smallest of the caller's, the key's, and the server's ceiling applies.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ideation.model</code></td>
+<td>the Ask model</td>
+<td>The model that answers in a conversation (<code>ideation.converse</code>). Left out, it is what Ask uses on the same engine: <code>provider.model_ask</code> for the harness and <code>codex exec</code>, <code>provider.model_synth</code> for <code>claude -p</code></td>
+</tr>
+<tr>
+<td><code>ideation.effort</code></td>
+<td>the Ask effort</td>
+<td>The reasoning effort of the reply. Left out, <code>provider.effort_ask</code> (or <code>provider.effort</code> for <code>claude -p</code>)</td>
+</tr>
+<tr>
+<td><code>ideation.model_extract</code></td>
+<td><code>provider.model_light</code></td>
+<td>The model that draws questions, ideas, hypotheses, assumptions, and decisions out of a turn (<code>ideation.extract</code>), and judges new claims in the re-check (<code>ideation.recheck</code>)</td>
+</tr>
+<tr>
+<td><code>ideation.effort_extract</code></td>
+<td><code>provider.effort_light</code></td>
+<td>Its reasoning effort</td>
+</tr>
+<tr>
+<td><code>ideation.context_turns</code></td>
+<td><code>20</code></td>
+<td>How many earlier turns of the session the reply sees, most recent last, and how many a recap reads (the last 20 when this is 0). The extraction always sees up to 4</td>
+</tr>
+<tr>
+<td><code>ideation.turn_budget_usd</code></td>
+<td><code>0.50</code></td>
+<td>The cap on one turn: the reply and the extraction together, as far as the engine can enforce it (the harness checks after each model turn, so the last turn can overshoot; <code>claude -p</code> gets <code>--max-budget-usd</code>; <code>codex exec</code> has no budget flag and is limited by <code>web.ask_max_turns</code> and <code>web.ask_timeout_s</code>). The extraction is skipped, with a note, when the reply used the cap or the rest cannot cover the call. On a hosted knowledge base it is held to the server's <code>limits.ask_budget_usd</code></td>
+</tr>
+<tr>
+<td><code>ideation.recheck</code></td>
+<td><code>false</code></td>
+<td>When <code>true</code>, a sync that brings new papers asks the light model whether their claims support, contest, or extend your active and draft ideas, and files <code>ideation-ground</code> proposals. Left <code>false</code>, the sync only lists the lexical candidates in its summary, which costs nothing</td>
+</tr>
+<tr>
+<td><code>ideation.transcript_max_mb</code></td>
+<td><code>5</code></td>
+<td>The largest transcript file <code>transcript import</code> accepts, in megabytes</td>
+</tr>
+<tr>
+<td><code>ideation.transcript_max_turns</code></td>
+<td><code>5000</code></td>
+<td>The most turns a transcript may have after cues of one speaker are merged</td>
+</tr>
+<tr>
+<td><code>ideation.transcript_max_turn_chars</code></td>
+<td><code>20000</code></td>
+<td>The longest a turn may be at import: a run of cues by one speaker longer than this becomes several turns of that speaker, cut after a sentence end or at whitespace</td>
+</tr>
+<tr>
+<td><code>ideation.transcript_batch_turns</code></td>
+<td><code>30</code></td>
+<td>Turns per batch in <code>transcript extract</code> and in the model redaction pass; each extraction batch repeats the last 3 turns of the one before</td>
+</tr>
+<tr>
+<td><code>ideation.transcript_budget_usd</code></td>
+<td><code>2.00</code></td>
+<td>The default <code>--budget-usd</code> of <code>transcript extract</code> and of <code>transcript suggest-redactions --model</code>: a batch the rest of it cannot cover is not started. On a hosted knowledge base it is held to the server's <code>limits.ask_budget_usd</code></td>
+</tr>
+<tr>
+<td><code>ideation.transcript_redact_model</code></td>
+<td><code>false</code></td>
+<td>When <code>true</code>, <code>transcript suggest-redactions --model</code> may ask the light model (<code>ideation.redact</code>, which uses <code>model_extract</code> and <code>effort_extract</code>) for more spans to redact. It sends the transcript text to the model provider, with your accepted redactions applied and dropped turns left out, and only adds suggestions, so it is off unless you turn it on</td>
+</tr>
+<tr>
+<td><code>ideation.recheck_budget_usd</code></td>
+<td><code>0.25</code></td>
+<td>The most one sync spends on the re-check, held to what is left of the sync's own <code>--budget-usd</code> and, on a hosted knowledge base, to <code>limits.ask_budget_usd</code></td>
+</tr>
+<tr>
+<td><code>ideation.recap_budget_usd</code></td>
+<td><code>0.10</code></td>
+<td>The most one session recap (<code>ideation.recap</code>, which uses <code>model_extract</code> and <code>effort_extract</code>) may cost. A call the budget cannot cover is not made. On a hosted knowledge base it is held to <code>limits.ask_budget_usd</code></td>
+</tr>
+<tr>
+<td><code>ideation.extract_timeout_s</code></td>
+<td><code>300</code></td>
+<td>How long each attempt of an extraction call (a turn's, a transcript batch's, the model redaction pass) may take (<code>provider.timeout_s</code> for that call). The session's turn lock counts it, with the Ask timeout and a minute's margin, as the whole turn's time limit</td>
+</tr>
+<tr>
+<td><code>ideation.recap_timeout_s</code></td>
+<td><code>300</code></td>
+<td>The same for the recap call</td>
+</tr>
+<tr>
+<td><code>ideation.reply_lock_wait_s</code></td>
+<td><code>120</code></td>
+<td>How long a turn waits for the writer lock to store the reply it paid for, before it keeps the reply in <code>.acadus-kb/ideation/pending/</code> for the next write to the session</td>
+</tr>
+<tr>
+<td><code>ideation.max_turn_chars</code></td>
+<td><code>8000</code></td>
+<td>The longest turn accepted (the command line, MCP, and the web page)</td>
+</tr>
+<tr>
+<td><code>ideation.max_seed_chars</code></td>
+<td><code>8000</code></td>
+<td>The longest seed (opening context) a session may be started with (the command line, MCP, and the web page)</td>
+</tr>
+<tr>
+<td><code>ideation.get_turns</code></td>
+<td><code>40</code></td>
+<td>How many turns <code>get</code> on a session returns (the last ones); the whole record is the resource <code>kb://sessions/&lt;id&gt;.md</code></td>
+</tr>
+</tbody>
+</table>
+<p>A knowledge base that enables nothing is unaffected by the extensions installed next to it.</p>
+<h2 id="index">Index<a class="anchor" href="#index" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>index.fulltext</code></td>
+<td><code>true</code></td>
+<td>Index the cached full text of each paper in chunks, which <code>search</code> reads along with the records. Switching it rebuilds the index on the next read</td>
+</tr>
+<tr>
+<td><code>index.chunk_chars</code></td>
+<td><code>2000</code></td>
+<td>The size a text chunk stays near: chunks start at headings and break at paragraph ends. Applies to papers indexed after the change; <code>acadus-kb reindex</code> rebuilds all</td>
+</tr>
+</tbody>
+</table>
+<h2 id="git-validation-and-the-web-ui">Git, validation, and the web UI<a class="anchor" href="#git-validation-and-the-web-ui" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>team.mode</code></td>
+<td><code>solo</code></td>
+<td><code>solo</code> commits to the current branch; <code>pr</code> pushes a branch and opens a pull request</td>
+</tr>
+<tr>
+<td><code>team.auto_commit</code>, <code>team.remote</code>, <code>team.base_branch</code></td>
+<td><code>true</code>, <code>origin</code>, <code>main</code></td>
+<td>Git behaviour after a sync</td>
+</tr>
+<tr>
+<td><code>validate.max_attempts</code></td>
+<td><code>5</code></td>
+<td>Failed gates in a row before <code>sync</code> refuses to run</td>
+</tr>
+<tr>
+<td><code>web.ask_engine</code></td>
+<td><code>auto</code></td>
+<td>What answers Ask, in the web page and in <code>acadus-kb ask</code>. <code>auto</code> uses <code>claude -p</code> with <code>provider.kind = "claude-cli"</code>, <code>codex exec</code> with <code>"codex-cli"</code>, and the harness otherwise. <code>claude-cli</code> and <code>codex-cli</code> always run that CLI (which needs its own login, whatever <code>provider.kind</code> says). <code>harness</code> always runs the agent harness, and is an error with either CLI provider because neither has a chat API</td>
+</tr>
+<tr>
+<td><code>web.ask_budget_usd</code></td>
+<td><code>1.00</code></td>
+<td>Spend cap per question. With <code>claude -p</code> it is <code>--max-budget-usd</code>. The harness checks it after each model turn, so one turn can overshoot. Through <code>anthropic-sdk</code> and <code>openai-compatible</code> it needs <code>provider.model_ask</code> under <code>[pricing]</code>; without a price the question is refused with a message naming the key to add</td>
+</tr>
+<tr>
+<td><code>web.ask_max_turns</code></td>
+<td><code>16</code></td>
+<td>Model turns per question. When the harness reaches the limit it returns whatever the model had written, with a note, instead of failing. <code>codex exec</code> has no turn limit of its own, so a Codex run is stopped after this many tool calls</td>
+</tr>
+<tr>
+<td><code>web.ask_timeout_s</code></td>
+<td><code>600</code></td>
+<td>Wall-clock limit per question for the harness, also enforced while text streams. The partial answer is kept, with a note</td>
+</tr>
+</tbody>
+</table>
+<h2 id="environment-variables">Environment variables<a class="anchor" href="#environment-variables" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACADUS_KB_ROOT</code></td>
+<td>The knowledge base, for commands run elsewhere</td>
+</tr>
+<tr>
+<td><code>ACADUS_WEB_TOKEN</code></td>
+<td>The web UI's access token</td>
+</tr>
+<tr>
+<td><code>ACADUS_MCP_TOKEN</code></td>
+<td>The access token for <code>serve mcp --http</code> (see <a href="mcp.html#over-http">mcp.md</a>)</td>
+</tr>
+<tr>
+<td>The variable named by an upstream's <code>token_env</code></td>
+<td>The access token for that upstream, for <code>pull</code> and the web UI's Pull button</td>
+</tr>
+<tr>
+<td><code>ACADUS_USER</code></td>
+<td>The email <code>--user</code> defaults to: whose reading state and notes <code>mark</code>, <code>get</code>, <code>queue</code>, <code>add</code>, <code>sync</code>, and <code>serve</code> use in a shared knowledge base. A personal knowledge base ignores it</td>
+</tr>
+<tr>
+<td><code>ACADUS_DISPLAY_ROOT</code></td>
+<td>The path the web UI shows (useful in a container)</td>
+</tr>
+<tr>
+<td><code>ANTHROPIC_API_KEY</code>, <code>ANTHROPIC_AUTH_TOKEN</code>, <code>ANTHROPIC_BASE_URL</code></td>
+<td>Model credentials and an optional gateway; with <code>ANTHROPIC_API_KEY</code> set, <code>claude-cli</code> calls run with <code>--bare</code>. <code>anthropic-sdk</code> reads them unless <code>provider.api_key_env</code>, <code>provider.base_url</code>, or <code>provider.base_url_env</code> say otherwise</td>
+</tr>
+<tr>
+<td><code>OPENAI_API_KEY</code></td>
+<td>The key for <code>openai-compatible</code> (the name is <code>provider.api_key_env</code>)</td>
+</tr>
+<tr>
+<td><code>ZOTERO_API_KEY</code></td>
+<td>Zotero API mode (the name is <code>sources.zotero.api_key_env</code>)</td>
+</tr>
+</tbody>
+</table>
+    
+  </article>
+  <nav class="pager"><a href="cli.html"><span>previous</span>Commands</a><a href="paper-cache.html" style="text-align:right"><span>next</span>Paper cache</a></nav>
+</main>
+</div>
+</body>
+</html>

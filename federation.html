@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subscribing to shared knowledge bases#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html" aria-current="page"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Subscriptions</b><span>docs/federation.md</span></div>
+    <h1 id="subscribing-to-shared-knowledge-bases">Subscribing to shared knowledge bases<a class="anchor" href="#subscribing-to-shared-knowledge-bases" title="Permanent link">#</a></h1>
+<p>A personal knowledge base can read other knowledge bases next to its own.
+Each one is an <strong>upstream</strong>: a team's shared knowledge base on an org server,
+or another folder on your machine. You pull a snapshot of it into a mirror,
+and from then on search, <code>get</code>, <code>queue</code>, the web UI, the MCP tools, <code>sql</code>, and
+Ask can read your own records and the upstream's together. Nothing is copied
+into your records unless you ask for it, your reading state and notes on an
+upstream's papers stay in your own overlay, and nothing you do changes the
+upstream.</p>
+<p><img alt="The Papers view with two subscriptions" src="images/federation-papers.png" /></p>
+<h2 id="quick-start">Quick start<a class="anchor" href="#quick-start" title="Permanent link">#</a></h2>
+<p>Add an upstream to <code>acadus-kb.toml</code>:</p>
+<pre><code class="language-toml">[[upstreams]]
+name = &quot;hax&quot;
+url = &quot;https://kb.example.org/kb/hax&quot;
+token_env = &quot;ACADUS_HAX_TOKEN&quot;
+
+[[upstreams]]
+name = &quot;lab&quot;
+path = &quot;../lab-kb&quot;
+</code></pre>
+<p>Put an access token in the environment variable <code>token_env</code> names, then pull:</p>
+<pre><code class="language-sh">export ACADUS_HAX_TOKEN=acadus_pat_...
+acadus-kb pull                   # every upstream; or: acadus-kb pull hax
+acadus-kb upstreams              # when each was pulled, and from what
+acadus-kb search &quot;trust calibration&quot;          # reads local, hax, and lab
+acadus-kb search &quot;trust calibration&quot; --layer hax
+acadus-kb mark &lt;paper id from hax&gt; read       # your own state, kept in overlay/
+acadus-kb copy hax:&lt;paper id&gt;                 # import a paper into this knowledge base
+</code></pre>
+<p>A knowledge base with no <code>[[upstreams]]</code> behaves exactly as it did before:
+same files, same output, same MCP tools, no network.</p>
+<h2 id="configuration">Configuration<a class="anchor" href="#configuration" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>upstreams[].name</code></td>
+<td>required</td>
+<td>Lower-case letters, digits, hyphens, and underscores, at most 40, starting with a letter or digit. It names the layer, the mirror folder, and the SQL schema (<code>up_&lt;name&gt;</code>, with hyphens turned into underscores). <code>local</code> and <code>all</code> are reserved, and two names may not give the same schema name</td>
+</tr>
+<tr>
+<td><code>upstreams[].url</code></td>
+<td></td>
+<td>A hosted knowledge base, for example <code>https://kb.example.org/kb/hax</code>. The snapshot is fetched from <code>&lt;url&gt;/api/snapshot</code>. The URL may not carry credentials, a query, or a fragment, and plain <code>http</code> is accepted only for a loopback address, because the token travels in a header</td>
+</tr>
+<tr>
+<td><code>upstreams[].path</code></td>
+<td></td>
+<td>A local folder that holds a knowledge base, relative to this one or absolute. A git repository is read at <code>HEAD</code>; a plain folder is read from its record files</td>
+</tr>
+<tr>
+<td><code>upstreams[].token_env</code></td>
+<td>none</td>
+<td>The name of an environment variable that holds the access token. The token is never read from the config file, never written to disk, and never printed. An upstream that needs none can leave it out</td>
+</tr>
+<tr>
+<td><code>upstreams[].max_mb</code></td>
+<td><code>federation.upstreams_max_mb</code></td>
+<td>Size cap for this upstream's snapshot, as downloaded and as unpacked</td>
+</tr>
+<tr>
+<td><code>federation.upstreams_max_mb</code></td>
+<td><code>500</code></td>
+<td>The default cap, in megabytes</td>
+</tr>
+</tbody>
+</table>
+<p>Exactly one of <code>url</code> and <code>path</code> is given. A bad entry is an error that names
+it, and nothing else is read until it is fixed.</p>
+<h2 id="pulling">Pulling<a class="anchor" href="#pulling" title="Permanent link">#</a></h2>
+<p><code>acadus-kb pull [NAME] [--force] [--offline]</code> fetches each upstream's snapshot
+into <code>.acadus-kb/upstreams/&lt;name&gt;/</code>, builds its index with the ordinary
+indexer, and records what it fetched in <code>.acadus-kb/upstreams/&lt;name&gt;.json</code>:
+the ETag, the upstream's HEAD commit, when it was pulled and last checked, and
+how many papers and concepts it holds, and the upstream's <code>[kb] id</code> when its config has one (<code>acadus-kb upstreams</code> lists it, and <code>doctor</code> warns when two upstreams, or an upstream and this knowledge base, report the same id). Fetching a snapshot makes no model call
+and costs nothing. When a pull brought something new from an upstream, the
+command goes on to your <a href="vocabulary.html">vocabulary mappings</a>: it follows
+mappings whose target was merged upstream (free), and with <code>mappings.auto</code> (on
+by default) it suggests new mappings, which are lexical matches (free) and then
+light model calls capped by <code>mappings.auto_budget_usd</code> (0.25 by default). Set
+<code>mappings.auto = false</code> to keep a pull entirely free. Read commands never pull
+by themselves, so what you see is what the last pull fetched; the web UI shows
+when that was and has a Pull button.</p>
+<p>The snapshot is the upstream's committed content, as <code>git archive HEAD</code> makes
+it. The org server serves it at <code>/kb/&lt;slug&gt;/api/snapshot</code> with an <code>ETag</code> of
+the HEAD commit and answers <code>304</code> when the ETag you send is still current, so
+a pull of an unchanged upstream transfers nothing. A KB the token cannot read
+answers <code>404</code>, which the server uses for a KB that does not exist as well.</p>
+<table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The upstream changed</td>
+<td>The new snapshot replaces the mirror</td>
+</tr>
+<tr>
+<td>The upstream is unchanged (<code>304</code>)</td>
+<td>Nothing is downloaded; the check time is updated</td>
+</tr>
+<tr>
+<td>The token is refused or the KB is unreadable (<code>401</code>, <code>403</code>, <code>404</code>)</td>
+<td>The mirror is marked <strong>stale</strong> with the reason and the date, and stays readable. Reads over it say so in a <code>warnings</code> entry. A later pull that succeeds clears the mark. With no mirror yet, the pull fails</td>
+</tr>
+<tr>
+<td>The server is down, <code>--offline</code>, or the network is off</td>
+<td>The mirror is left as it is, and the pull reports the failure. Everything keeps working offline once a mirror exists</td>
+</tr>
+<tr>
+<td>The snapshot is damaged, too large, or unsafe</td>
+<td>The pull fails and the previous mirror is untouched</td>
+</tr>
+<tr>
+<td>The pull is interrupted</td>
+<td>The previous mirror is still in use. A pull writes into a temporary folder and swaps it into place with a rename; a kill between the two renames is repaired the next time the mirror is opened</td>
+</tr>
+</tbody>
+</table>
+<p><code>pull</code> with no name also deletes the mirrors of upstreams that are no longer in
+the config. Reads never consult an upstream that is not configured, whether or
+not its mirror is still on disk. <code>--force</code> downloads again even when the
+upstream has not changed.</p>
+<h3 id="what-the-mirror-keeps">What the mirror keeps<a class="anchor" href="#what-the-mirror-keeps" title="Permanent link">#</a></h3>
+<p>A mirror is derived state and is never committed (<code>.acadus-kb/</code> is git-ignored).
+It keeps <code>acadus-kb.toml</code>, <code>papers/</code>, <code>concepts/</code>, <code>challenges/</code>, <code>registry/</code>
+(without <code>sources.json</code>), and <code>proposals/resolved/</code>, and the public record
+folders of the extensions your knowledge base enables (<code>ideas/</code>, <code>sessions/</code>, and
+<code>results/</code> for ideation). A knowledge base that enables no extension keeps
+exactly the core folders, as before extensions existed, and its layered reads
+never return an extension's records. A private folder of an extension is never
+kept, even if it was committed by mistake. Enabling an extension after a pull
+makes the next pull fetch the snapshot again instead of answering "unchanged". The mirror is indexed with the extensions your
+knowledge base enables, and its own <code>acadus-kb.toml</code> is not edited. Everything else in a
+snapshot is dropped: <code>overlay/</code>, <code>.env</code>, prompts, schemas, the inbox, open
+proposals. There is no full text in a mirror, so full-text search covers only
+your own papers.</p>
+<p>A snapshot of a <strong>personal</strong> knowledge base would carry its owner's reading
+blocks and notes. The mirror rewrites each such record the way a shared
+knowledge base keeps it, with the <code>reading</code> block replaced by a top-level
+<code>added_at</code> and the notes emptied, so no one's reading state or private notes
+reach your index. A record that cannot be rewritten is removed from the mirror.
+An extension does the same for its own folders through <code>Extension.strip_personal</code>, and it
+also runs over the resolved proposals of the extension's kinds. For a personal knowledge base that
+enables ideation, the mirror drops <code>sessions/</code>, empties the <code>## Notes</code> of ideas and results,
+removes an idea's <code>sources</code> and suggested grounding, and removes the resolved
+<code>ideation-suggest</code>, <code>ideation-edit</code>, and <code>ideation-ground</code> proposals, which quote conversations.
+A shared knowledge base is mirrored as written.</p>
+<h3 id="the-tarball-is-untrusted">The tarball is untrusted<a class="anchor" href="#the-tarball-is-untrusted" title="Permanent link">#</a></h3>
+<p>Unpacking follows these rules, and a test per rule uses a hostile tarball:</p>
+<ul>
+<li>A member whose path is absolute, contains <code>..</code> or a backslash, or would land
+  outside the mirror stops the pull.</li>
+<li>Symlinks, hard links, devices, and pipes are never written (they are counted
+  and reported as <code>skipped_links</code>).</li>
+<li>Only regular files under the folders above are written.</li>
+<li>The download is capped while it streams, and so is the total of the declared
+  sizes and of the bytes actually unpacked, which stops a compression bomb. The
+  file count is capped too.</li>
+<li>A tarball that holds no knowledge base content does not replace a mirror.</li>
+</ul>
+<h2 id="layers">Layers<a class="anchor" href="#layers" title="Permanent link">#</a></h2>
+<p>A <strong>layer</strong> is where a record comes from: <code>local</code> (this knowledge base) or an
+upstream's name. The read tools and commands take a layer selection:</p>
+<table>
+<thead>
+<tr>
+<th>Selection</th>
+<th>Reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>local</code></td>
+<td>This knowledge base only</td>
+</tr>
+<tr>
+<td>an upstream's name</td>
+<td>That upstream's mirror only</td>
+</tr>
+<tr>
+<td><code>hax,lab</code></td>
+<td>A comma list of layers</td>
+</tr>
+<tr>
+<td><code>all</code></td>
+<td>This knowledge base and every pulled upstream</td>
+</tr>
+</tbody>
+</table>
+<p>With no selection, a knowledge base that has upstreams reads <code>all</code> and one
+without reads <code>local</code>, so the second behaves as it always did. An upstream that
+was never pulled is skipped with a note when it is reached through <code>all</code> and is
+an error when you name it.</p>
+<p>Where the selection applies:</p>
+<table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CLI</td>
+<td><code>--layer</code> on <code>search</code>, <code>get</code>, <code>graph</code>, <code>challenges</code>, <code>contradictions</code>, <code>queue</code>, <code>sql</code>, <code>mark</code>, <code>ask</code>, and <code>serve mcp</code></td>
+</tr>
+<tr>
+<td>MCP and Ask tools</td>
+<td>A <code>layer</code> argument on <code>search</code>, <code>get</code>, <code>neighbors</code>, <code>path</code>, <code>challenges</code>, <code>contradictions</code>, <code>timeline</code>, <code>queue</code>, <code>sql</code>, and <code>mark</code>. The argument is advertised only when the knowledge base has upstreams, so its tool list is unchanged otherwise</td>
+</tr>
+<tr>
+<td>Web UI</td>
+<td>The layer filter and badges on Papers and search, <code>?layer=</code> on a record page, and a layer choice on Ask. See <a href="web-ui.html#layers">web-ui.md</a></td>
+</tr>
+</tbody>
+</table>
+<p>When upstreams are configured, every result row carries a <code>layer</code>, and a result
+also lists the <code>layers</code> it drew on (with when each upstream was pulled and
+whether it is stale) and any <code>warnings</code>. Without upstreams the outputs are the
+ones documented elsewhere, byte for byte.</p>
+<p><code>neighbors</code> and <code>path</code> run inside each layer: the layers are separate graphs
+until <a href="vocabulary.html">vocabulary mappings</a> join them. Without mappings a path
+connects two nodes of one layer; with them a step can follow a mapping from one
+of your concepts to the upstream's entry. <code>get</code> on a concept lists its mappings,
+and a search written in your vocabulary also finds the upstream's records of the
+entries you mapped.
+Search ranks each layer with its own index and its own vocabulary aliases and
+merges the rows by score.</p>
+<h3 id="the-same-paper-in-several-layers">The same paper in several layers<a class="anchor" href="#the-same-paper-in-several-layers" title="Permanent link">#</a></h3>
+<p>Two records are the same work when they share a normalized DOI, arXiv id (the
+version is ignored, and an arXiv DataCite DOI counts as the arXiv id), OpenAlex
+id, or Semantic Scholar id. Paper ids are not compared, since a preprint and
+its journal version have different ids. Search, the queue, and the Papers view
+show such a paper once, from the first layer in order (<code>local</code>, then the
+upstreams as configured), and name the others in <code>also_in</code>:</p>
+<pre><code class="language-json">{&quot;layer&quot;: &quot;local&quot;, &quot;id&quot;: &quot;eliasson2025readingbetween-zrq227&quot;,
+ &quot;also_in&quot;: [{&quot;layer&quot;: &quot;hax&quot;, &quot;id&quot;: &quot;eliasson2025readingbetween-4bd4si&quot;}]}
+</code></pre>
+<p>A concept or challenge that has the same slug in two layers is two rows, told
+apart by <code>layer</code>. <code>get</code> returns the first layer's record unless you pass
+<code>layer</code>.</p>
+<h2 id="your-state-on-an-upstreams-papers">Your state on an upstream's papers<a class="anchor" href="#your-state-on-an-upstreams-papers" title="Permanent link">#</a></h2>
+<p>Marking works on any layer's paper, from the CLI, MCP, and the web UI:</p>
+<pre><code class="language-sh">acadus-kb mark &lt;paper id&gt; read            # local paper if you have it, else the upstream that does
+acadus-kb mark &lt;paper id&gt; read --layer hax
+</code></pre>
+<p>The state lives in your own overlay and never in the mirror or the upstream.
+The queue treats an upstream paper you marked read as read: it leaves the
+queue, and the papers that cite it rank higher. A paper that is read in one
+layer is not queued from its twin in another.</p>
+<p>In a <strong>personal</strong> knowledge base the overlay is two kinds of plain file, both
+committed with the knowledge base (the next <code>sync</code> commits them, as it commits
+<code>papers/</code>):</p>
+<pre><code>overlay/reading.json              one object keyed by &lt;layer&gt;/&lt;paper id&gt;
+overlay/notes/&lt;layer&gt;/&lt;id&gt;.md     your notes on one paper, free Markdown
+</code></pre>
+<p><code>reading.json</code> has sorted keys and two-space indentation, so marking one paper
+changes a few lines:</p>
+<pre><code class="language-json">{
+  &quot;hax/okafor2024doexplanations-v3ugb2&quot;: {
+    &quot;added_at&quot;: &quot;2026-09-09&quot;,
+    &quot;priority&quot;: null,
+    &quot;read_at&quot;: null,
+    &quot;status&quot;: &quot;skimmed&quot;
+  }
+}
+</code></pre>
+<p>The notes files open in Obsidian. A paper page shows them under "Your notes",
+and <code>get</code> returns them as <code>personal_notes</code>. Keys and file names are checked,
+so an id from an upstream cannot name a path outside <code>overlay/</code>.</p>
+<p>In a <strong>shared</strong> knowledge base the same state lives in the per-person SQLite
+overlay (<code>overlay/personal.sqlite</code>, git-ignored) under the same
+<code>&lt;layer&gt;/&lt;paper id&gt;</code> keys, one set per user, and <code>--user</code> is required to mark.
+A server keeps it in its database.</p>
+<p>An <code>overlay/personal.sqlite</code> that an earlier version left in a personal
+knowledge base is moved into these files the first time the overlay is used.
+Only the owner's rows move (the user you pass, or the only user in the file);
+rows of other people stay in the SQLite file, which is then ignored by name in
+<code>.gitignore</code>, so another person's state never reaches git.</p>
+<h2 id="copy-into-my-kb">Copy into my KB<a class="anchor" href="#copy-into-my-kb" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb copy hax:&lt;paper id&gt; --plan     # what would happen, and what a fresh card would cost
+acadus-kb copy hax:&lt;paper id&gt;
+acadus-kb copy hax:&lt;paper id&gt; --pdf ~/papers/explanations.pdf
+</code></pre>
+<p><code>copy</code> imports an upstream's paper into this knowledge base. It adds the paper
+from its identifiers and metadata, acquires the text here the usual way (or
+uses <code>--pdf</code>), and takes the card from the upstream's mirror. The upstream's
+record is read back into the card the model would have written: the claims and
+their quotes, the concept and challenge links with the labels and definitions
+the upstream's registry gives them, and the prose sections. It goes through the
+same rules as a <a href="paper-cache.html">paper cache</a> hit:</p>
+<ul>
+<li>If the text you fetched is the one the upstream carded (same text hash), the
+  card is reused with no model call, after the usual evidence check against
+  your text.</li>
+<li>If it is another version of the same work, the card is reused when the
+  work ids match and the quotes survive in your text (<code>card.evidence_ratio</code>).
+  Otherwise a <code>reuse-card</code> proposal waits for your decision, and no card is paid
+  for before you decide.</li>
+<li>If the upstream carded the paper with a different card prompt or schema than
+  this knowledge base uses, or from the abstract alone, its card is not offered
+  and <code>--plan</code> says so. The card is then made here and costs what <code>sync --plan</code>
+  estimates.</li>
+</ul>
+<p>Concepts and challenges resolve against your own registry, so a label the
+upstream calls "Trust calibration" lands on your <code>trust-calibration</code> if you
+have it. The upstream's own links, claim links, and reading state are not
+copied. A paper you already have, matched by work id, is reported and left
+alone. The stages after the card (resolve, link, delta) run as in any <code>add</code>
+and may make light model calls; the card is the call <code>copy</code> avoids. The same
+action is the "Copy into my KB" button on an upstream paper in the web UI.</p>
+<h2 id="contributing-back">Contributing back<a class="anchor" href="#contributing-back" title="Permanent link">#</a></h2>
+<p><code>acadus-kb contribute paper|concept|challenge REF --to UPSTREAM</code> (and
+<code>acadus-kb ideation contribute IDEA --to UPSTREAM</code> for an idea) sends one of
+your own records to an upstream, where a maintainer approves or rejects it,
+and <code>acadus-kb contributions</code> shows what became of it. What is sent, what
+stays private, and how review works are in
+<a href="teams.html#contributing-and-reviewing-in-detail">teams.md</a>.</p>
+<h2 id="sql">SQL<a class="anchor" href="#sql" title="Permanent link">#</a></h2>
+<p>The <code>sql</code> tool and <code>acadus-kb sql</code> attach each pulled mirror's index read-only
+as <code>up_&lt;name&gt;</code> (hyphens become underscores), with your own index as <code>main</code>.
+<code>--layer</code> or the tool's <code>layer</code> argument chooses which mirrors are attached.
+The read-only guard covers the attached databases: only <code>SELECT</code> and
+<code>WITH ... SELECT</code> run, and <code>ATTACH</code>, <code>DETACH</code>, <code>PRAGMA</code>, and every write are
+refused. <a href="queries.html#querying-upstreams">queries.md</a> has recipes.</p>
+<h2 id="ask">Ask<a class="anchor" href="#ask" title="Permanent link">#</a></h2>
+<p>Ask can use local and mirrored layers in one question. With upstreams, the
+tools it calls read <code>all</code> unless the question names a layer; the Ask page and
+<code>acadus-kb ask --layer</code> set the selection for every call in the question, and
+the model can pass <code>layer</code> itself. The model is told, through the tool list,
+that results carry a <code>layer</code> and that a paper in several layers is shown once.</p>
+<h2 id="on-a-server">On a server<a class="anchor" href="#on-a-server" title="Permanent link">#</a></h2>
+<p>A server that hosts the upstream itself does not need a mirror. It sets
+<code>kb.upstream_resolver</code>, a function from the upstream's config to the hosted
+KB's folder, applied with the acting user's role, and <code>layer_kb</code> asks it
+instead of looking for a mirror. The same <code>[[upstreams]]</code> entry works in both
+places: <code>url = "https://kb.example.org/kb/hax"</code> is pulled over HTTP on a laptop
+and resolved by slug (<code>hax</code>) on the server. A user who cannot read the KB gets
+the same "not available" a missing mirror gives. <code>pull</code> reports <code>hosted</code> and
+does nothing for such an upstream.</p>
+<h2 id="troubleshooting">Troubleshooting<a class="anchor" href="#troubleshooting" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>upstream 'hax' has not been pulled yet</code></td>
+<td>Run <code>acadus-kb pull hax</code></td>
+</tr>
+<tr>
+<td><code>the environment variable ACADUS_HAX_TOKEN is not set</code></td>
+<td>Export the token where the command runs. The web UI's Pull button runs a subprocess of the server, which needs the variable too</td>
+</tr>
+<tr>
+<td><code>stale: access was lost</code> in a result</td>
+<td>The server answered 401, 403, or 404. Check the token with the KB's maintainer; the mirror stays readable until a pull succeeds</td>
+</tr>
+<tr>
+<td><code>a token must not travel over plain http</code></td>
+<td>Use an <code>https</code> URL. <code>http</code> is accepted for <code>localhost</code> and <code>127.0.0.1</code> only</td>
+</tr>
+<tr>
+<td>The snapshot is refused as too large</td>
+<td>Raise <code>federation.upstreams_max_mb</code> or the upstream's <code>max_mb</code></td>
+</tr>
+<tr>
+<td>An upstream's paper shows no full-text hits</td>
+<td>Mirrors hold records, not text; full-text search covers your own papers</td>
+</tr>
+</tbody>
+</table>
+    
+  </article>
+  <nav class="pager"><a href="paper-cache.html"><span>previous</span>Paper cache</a><a href="vocabulary.html" style="text-align:right"><span>next</span>Vocabulary</a></nav>
+</main>
+</div>
+</body>
+</html>

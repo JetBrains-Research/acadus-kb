@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html" aria-current="page"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Troubleshooting</b><span>docs/troubleshooting.md</span></div>
+    <h1 id="troubleshooting">Troubleshooting<a class="anchor" href="#troubleshooting" title="Permanent link">#</a></h1>
+<p>Start with <code>acadus-kb doctor</code>, and <code>doctor --smoke</code> when model calls fail.
+Every run leaves a log in <code>.acadus-kb/runs/</code> with each call's outcome, cost,
+and error, and every quote the evidence check rejected.</p>
+<h2 id="model-calls">Model calls<a class="anchor" href="#model-calls" title="Permanent link">#</a></h2>
+<p><strong><code>claude</code> not found, or "Not logged in".</strong> Install Claude Code and run
+<code>claude auth login</code>, or set <code>ANTHROPIC_API_KEY</code>. <code>provider.claude_bin</code>
+takes a full path when <code>claude</code> is not on <code>PATH</code>.</p>
+<p><strong>A sync ends with <code>status: partial</code> and "model provider unavailable".</strong> The
+first call failed in a way retrying cannot fix (authentication, a missing
+binary), so the remaining model stages were skipped. Intake and acquire
+still ran. Fix the cause and sync again; nothing is lost.</p>
+<p><strong>"401" or "refused the credentials" with <code>openai-compatible</code>.</strong> The
+endpoint rejected the key. Check that the variable named by
+<code>provider.api_key_env</code> (default <code>OPENAI_API_KEY</code>) is set in the environment
+the command runs in, holds a key for this endpoint, and that <code>base_url</code> ends
+where the endpoint expects (often <code>/v1</code>). A 401 or 403 stops the stage at
+once, and the sync ends as <code>partial</code>. <code>acadus-kb doctor</code> shows whether the
+variable is set without printing it, and no log or error contains the key.</p>
+<p><strong>"web.ask_engine = harness needs provider.kind ...".</strong> The harness is a
+tool loop over a provider's chat API, and <code>claude-cli</code> and <code>codex-cli</code> have
+none. Set <code>web.ask_engine = "auto"</code> (the default; it picks that provider's
+CLI), or <code>"claude-cli"</code> or <code>"codex-cli"</code>, or choose <code>anthropic-sdk</code> or
+<code>openai-compatible</code> as the provider.</p>
+<p><strong>"The 'claude-...' model is not supported when using Codex with a ChatGPT
+account".</strong> The file still names Claude models after <code>provider.kind</code> changed
+to <code>codex-cli</code>. Delete the <code>provider.model_*</code> keys to get the Codex defaults,
+or set them to models your plan offers (<code>/model</code> in <code>codex</code> lists them).
+<code>acadus-kb doctor</code> reports this before any call is made.</p>
+<p><strong>Codex calls fail with "401 Unauthorized" or "usage limit".</strong> The Codex
+login has expired or the plan's limit is reached. Run <code>codex login</code> (with
+<code>CODEX_HOME</code> set to <code>provider.codex_home</code> when you use one), or wait for the
+limit to reset. Both stop the stage at once, and the sync ends as <code>partial</code>.</p>
+<p><strong>doctor warns that <code>~/.codex/AGENTS.md</code> is added to every call.</strong> Codex reads
+the global <code>AGENTS.md</code> of its home on every run. Point <code>provider.codex_home</code>
+at a separate home and log in there; see
+<a href="configuration.html#the-codex-cli-provider">configuration.md</a>.</p>
+<p><strong>Ask through the harness says a model is not in <code>[pricing]</code>.</strong> The harness
+caps spending with <code>web.ask_budget_usd</code>, which needs prices. Add <code>[pricing."&lt;model&gt;"]</code>
+with <code>input</code> and <code>output</code> for the <code>provider.model_ask</code> model.</p>
+<p><strong>An Ask disappeared after the server restarted.</strong> An Ask runs inside the
+server process and its answer is saved to your history only when it finishes.
+A restart or crash while it was running loses the stream and the answer, so
+ask the question again. Finished answers are kept.</p>
+<p><strong>Ask stops with a note about turns, budget, or time.</strong> The model did not
+finish inside <code>web.ask_max_turns</code>, <code>web.ask_budget_usd</code>, or <code>web.ask_timeout_s</code>.
+The answer shown is what it had written. Raise the limit, or narrow the
+question with "Ask about it" on a paper or concept.</p>
+<p><strong>An <code>openai-compatible</code> endpoint does not accept a Claude model id.</strong>
+JetBrains Central's OpenAI wire serves OpenAI models;
+Claude models are on its Anthropic wire. Use <code>provider.kind = "anthropic-sdk"</code>
+with <code>provider.base_url_env</code> (see <a href="getting-started.html#running-without-claude-code">getting-started.md</a>).</p>
+<p><strong>The endpoint rejects structured output.</strong> With <code>provider.structured =
+"auto"</code>, an endpoint that answers 400 to <code>response_format</code> is retried with a
+tool, and one that rejects tools too is retried with the schema in the
+prompt. The mode that worked is remembered per endpoint and model in
+<code>.acadus-kb/cache/provider-capabilities.json</code>, and the run log records it
+(<code>usage.model_usage.structured</code>). To probe from the top again, delete that
+file or run <code>doctor --smoke</code>. If a mode keeps failing in a way the ladder
+cannot see (the endpoint accepts <code>response_format</code> but returns text that does
+not match), pin another one with <code>provider.structured = "tool"</code> or <code>"text"</code>.
+A pinned mode never falls back.</p>
+<p><strong>"does not match the schema after one repair turn".</strong> The model answered
+twice with JSON that fails the stage schema. The error carries the first
+validation message. A weaker model in <code>text</code> mode is the usual cause; try
+<code>tool</code> or <code>json_schema</code> if the endpoint supports them, or a larger model.</p>
+<p><strong>"the reply was cut off".</strong> The output hit <code>provider.max_output_tokens</code>
+(default 64000; it was 16000, and a card at <code>effort_card = "high"</code>
+could run out). Thinking tokens count against it; raise it, or lower the
+effort. With <code>anthropic-sdk</code>, a limit above 21333 tokens streams the request
+(the SDK refuses long non-streaming requests); an endpoint that cannot stream
+needs a limit at or below that. The call was billed, and the run log records
+its tokens and cost.</p>
+<p><strong>A 400 about <code>max_tokens</code> or <code>max_completion_tokens</code>.</strong> Some models allow
+fewer output tokens than the 64000 default. When an endpoint rejects the
+request with a 400 that names the parameter and says the value is over a
+limit, the provider retries once: with the limit the error states, else with
+half the value, never below 4096. The value that works is remembered per
+endpoint and model in <code>.acadus-kb/cache/provider-capabilities.json</code> (key
+<code>max_tokens</code>), and later calls start from it, held to the lower of that and
+<code>provider.max_output_tokens</code>. This applies to <code>openai-compatible</code> (structured
+calls and Ask) and to <code>anthropic-sdk</code>. A model whose real limit is below 4096
+is still asked for 4096; set <code>provider.max_output_tokens</code> and delete the
+remembered entry if the endpoint keeps refusing. If the retry is refused too,
+the error is raised and nothing is remembered.</p>
+<p><strong>A failed call shows a cost.</strong> A call that reached the model and failed (cut
+off, refused, invalid after the repair turn) is billed by the provider. The run
+log entry has <code>ok: false</code>, the call's <code>usage</code> and <code>total_cost_usd</code>, the run's
+<code>cost_usd</code> includes it, and <code>--budget-usd</code> counts it. A call that failed before
+the model answered (an authentication error, a network error) costs nothing and
+shows <code>0</code>. For <code>claude-cli</code>, a retry that succeeds carries the cost of the
+attempts before it.</p>
+<p><strong>A 400 that names <code>reasoning_effort</code>.</strong> The call is retried once without
+the field and the endpoint is remembered as not accepting it. To never send
+it, set <code>provider.send_effort = false</code>.</p>
+<p><strong>429 or 5xx.</strong> The provider waits for <code>Retry-After</code> (at most 120 seconds)
+or backs off exponentially, up to <code>provider.retries</code> attempts, then fails
+that call without stopping the stage.</p>
+<p><strong><code>--budget-usd</code> refuses to start: "is not in [pricing]".</strong> The provider
+computes cost from the <code>[pricing]</code> table, and one of <code>model_card</code>,
+<code>model_light</code>, or <code>model_synth</code> has no entry. Add it, as the message shows:</p>
+<pre><code class="language-toml">[pricing.&quot;vendor/custom-model&quot;]
+input = 1.0     # USD per million input tokens
+output = 4.0
+</code></pre>
+<p>Without a budget the run proceeds with no cost figure for that model (the
+run log shows <code>null</code>), unless the endpoint sends an <code>x-litellm-response-cost</code>
+header. The Claude CLI reports its own costs, so this refusal does not apply
+to <code>claude-cli</code>.</p>
+<p><strong>Changing a model did not re-card anything.</strong> That is intended: a model
+change alone does not make cards stale, so costs never rise because of a
+config edit. <code>sync --plan</code> shows <code>cards_older_model</code>; <code>acadus-kb recard
+--older-than-model --plan</code> prices a redo, and <code>recard --older-than-model
+--budget-usd N</code> runs it.</p>
+<p><strong>Cards end with <code>error_max_turns</code>.</strong> A card's structured answer is itself a
+tool call, so it needs at least two turns. <code>provider.max_turns</code> defaults to
+2 and rises by one on each retry; set it to 3 if a model keeps running out.</p>
+<p><strong>Cards cost more than the plan said.</strong> The first estimate uses list
+prices. Later plans are calibrated against what runs actually reported. A
+long paper is capped at <code>card.max_input_tokens</code>; lower it to cap the cost
+per card, and raise <code>provider.max_budget_usd_per_call</code> if long cards are
+cut off.</p>
+<p><strong>Many quotes are rejected.</strong> The run log lists each rejected quote with its
+best match ratio. A PDF with a broken text layer (scans, two-column layouts
+that interleave) produces text the model quotes faithfully but code cannot
+find. Heal the paper with a better PDF or pasted text.</p>
+<h2 id="papers">Papers<a class="anchor" href="#papers" title="Permanent link">#</a></h2>
+<p><strong>A paper is <code>abstract-only</code> or <code>failed</code>.</strong> Open it in the web UI: the
+Source panel shows what each source returned. Common causes are no DOI or
+arXiv id (set one), no open-access copy (upload the PDF), no
+<code>sources.email</code> (Unpaywall refuses requests without one), or a sync that ran
+offline (retry). <code>acadus-kb heal --list</code> lists them all.</p>
+<p><strong>A PDF I dropped in was ignored.</strong> If it matched a paper that already has
+full text, its ids were merged and its text was not used. If it matched a
+<code>human_reviewed</code> paper, nothing was attached and the file stays in
+<code>inbox/</code>. The intake summary in the run log says which.</p>
+<p><strong>Two records for the same paper.</strong> Run <code>acadus-kb dedupe</code> and approve the
+<code>dedupe-papers</code> proposal it files. The kept record is the one with more
+extracted work.</p>
+<p><strong>A paper has the title or DOI of a different paper.</strong> Enrichment services
+sometimes answer for an id with another paper's record (OpenAlex work
+<code>W3177813494</code>, the Codex paper, carried the DOI and title of an unrelated
+paper). A new record is protected: the primary source's title and authors
+(arXiv for an arXiv id, Crossref for a DOI, the PDF or Zotero record when
+that is the input) are authoritative, and a record from OpenAlex, Semantic
+Scholar, or a search joins only when its title is at least 90% similar after
+normalization and its year is within one year. A record that does not match is
+dropped with its ids, and the run summary (<code>metadata_warnings</code>), the run log
+(<code>metadata-identity-mismatch</code> events), and the paper's source panel
+(<code>.acadus-kb/cache/meta/&lt;paper_id&gt;.acquire.json</code>, <code>warnings</code>) name it. To
+repair a record made before this check, edit its frontmatter: correct
+<code>title</code>, <code>authors</code>, and <code>year</code>, remove the wrong <code>doi</code> (and <code>openalex</code>) from
+<code>source_ids</code>, and set <code>human_reviewed: false</code>. Then run <code>acadus-kb heal
+&lt;paper_id&gt; --arxiv &lt;id&gt;</code> (or <code>--doi</code>) to attach the right id and retry the
+text ladder. The paper id stays as it is. <code>acadus-kb dedupe</code> and <code>validate</code>
+read such records without error. When the paper that really owns the wrong DOI
+is also in the library, <code>dedupe</code> proposes merging the two; reject that proposal
+before you edit the record.</p>
+<h2 id="vocabulary">Vocabulary<a class="anchor" href="#vocabulary" title="Permanent link">#</a></h2>
+<p><strong>A concept has enough papers but does not promote.</strong> The Concepts view
+lists what blocks each candidate. <code>acadus-kb promote</code> completes missing
+definitions and parents; a candidate the model declined is offered again
+once it gains papers, or at once with <code>promote --kind concept --key &lt;key&gt;</code>.</p>
+<p><strong>A challenge does not promote.</strong> It needs a statement, one scope concept in
+the registry, and a paper that raises, evidences, or reframes it. One that
+only addressing papers support waits as a <code>promote-challenge</code> proposal.</p>
+<h2 id="teams-and-the-org-server">Teams and the org server<a class="anchor" href="#teams-and-the-org-server" title="Permanent link">#</a></h2>
+<p>Each of these pages has its own troubleshooting detail; this is where to start.</p>
+<p><strong><code>acadus-kb pull</code> reports <code>stale</code>, or a token error.</strong> The upstream answered
+401, 403, or 404, or the token variable is not set where the command runs. The
+mirror stays readable until a pull succeeds. The table in
+<a href="federation.html#troubleshooting">federation.md</a> lists each message and its fix.</p>
+<p><strong>A sync warns <code>cache warning: paper cache unavailable</code>.</strong> The cache server
+cannot be reached or refused the token. The run cards the papers without the
+cache and publishes nothing; check the variable <code>cache.token_env</code> names
+(<a href="paper-cache.html#when-the-server-cannot-be-used">paper-cache.md</a>).</p>
+<p><strong>A paper waits and was not carded.</strong> A near hit became a <code>reuse-card</code>
+proposal under <code>cache.near_hit = "ask"</code>, so nothing is paid until you decide.
+Approve it to reuse the cached card, or reject it to have the next sync card
+the paper (<a href="paper-cache.html#near-hits">paper-cache.md</a>).</p>
+<p><strong>A contribution shows <code>queued</code>.</strong> A job holds the shared knowledge base. It
+is filed when the job ends or the server restarts
+(<a href="teams.html#following-up">teams.md</a>).</p>
+<p><strong>A knowledge base on the server answers 404.</strong> The server answers 404 for a
+knowledge base you hold no grant on, the same as for one that does not exist.
+Ask an owner of the knowledge base, or an admin, for a grant
+(<a href="server.html#roles">server.md</a>).</p>
+<p><strong>A write on the server answers 409.</strong> A job or another change holds the
+knowledge base. Try again when it finishes; the answer names no path or
+process.</p>
+<p><strong>A hosted MCP tool call returns an error with a message.</strong> The message is
+the tool's own explanation (an unknown id, a bad argument); correct the call.
+A reply that says only <code>Error executing tool &lt;name&gt;</code> is a failure inside the
+server, whose log has the details (<a href="mcp.html#on-the-org-server">mcp.md</a>).</p>
+<h2 id="the-knowledge-base">The knowledge base<a class="anchor" href="#the-knowledge-base" title="Permanent link">#</a></h2>
+<p><strong><code>sync</code> says the validation attempt budget is exhausted.</strong> Five runs in a
+row failed the gate. Run <code>acadus-kb validate</code> to see the errors, fix them
+(usually a hand edit to a machine-owned field), and run <code>validate</code> again; a
+pass resets the budget. A rejected run's staged files are kept under
+<code>.acadus-kb/runs/rejected-staging-*</code> for inspection.</p>
+<p><strong>"another acadus-kb writer holds .acadus-kb/lock".</strong> A sync is running. If
+the process named in the message is gone, the next writer removes the stale
+lock itself; inside a container, check with <code>docker exec &lt;name&gt; ps</code>.</p>
+<p><strong>"human_reviewed record differs from its committed version".</strong> Only the
+<code>reading</code> block of a reviewed record may change. Commit your own edits to it
+first, or set <code>human_reviewed: false</code> to let the pipeline write it again.</p>
+<p><strong>The web UI shows old data.</strong> Every read brings the index up to date with
+the files; if a sync holds the lock, reads use the index as it stood. Reload
+when the sync finishes, or run <code>acadus-kb reindex</code>.</p>
+    
+  </article>
+  <nav class="pager"><a href="queries.html"><span>previous</span>Queries</a></nav>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teams#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html" aria-current="page"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Teams</b><span>docs/teams.md</span></div>
+    <h1 id="teams">Teams<a class="anchor" href="#teams" title="Permanent link">#</a></h1>
+<p>A research organization can run one acadus-kb server (see
+<a href="server.html">The org server</a>) and keep knowledge bases there for the whole
+organization, for each division and team, for a project, and for any
+person who wants a hosted personal one. This page explains how people,
+groups, knowledge bases, and roles fit together, with an example.</p>
+<h2 id="the-model-in-plain-terms">The model in plain terms<a class="anchor" href="#the-model-in-plain-terms" title="Permanent link">#</a></h2>
+<ul>
+<li>Everyone signs in with their work email. The server only lets in the
+  email domains it is configured for.</li>
+<li>People belong to <strong>groups</strong>. A group can sit inside another group, so
+  groups follow the organization chart: a division contains teams, a team
+  contains projects. Membership is direct: being in a project group does not
+  make you a member of the team above it.</li>
+<li>A <strong>knowledge base</strong> on the server has a short name (its slug, such as
+  <code>hax</code>), a kind, and a list of grants.</li>
+<li>A <strong>grant</strong> gives a role on one knowledge base to a person, to a group, or
+  to the whole organization (<code>org</code>).</li>
+<li>A grant to a group reaches everyone in that group <strong>and everyone in the
+  groups below it</strong>. It never reaches upward: a grant to a project does not
+  reach the rest of the team.</li>
+<li>When several grants apply to you, the highest role counts.</li>
+</ul>
+<p>The four roles, from least to most:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>In plain terms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>reader</td>
+<td>Can read, search, ask questions, and keep their own reading list and notes on it</td>
+</tr>
+<tr>
+<td>contributor</td>
+<td>Can also suggest additions: papers, concepts, proposals</td>
+</tr>
+<tr>
+<td>maintainer</td>
+<td>Can also accept or reject suggestions and run the pipeline (sync, re-card, heal)</td>
+</tr>
+<tr>
+<td>owner</td>
+<td>Can also decide who has access, where the knowledge base is backed up, and delete it</td>
+</tr>
+</tbody>
+</table>
+<p>Server admins can do everything everywhere.</p>
+<h2 id="vocabulary-across-knowledge-bases">Vocabulary across knowledge bases<a class="anchor" href="#vocabulary-across-knowledge-bases" title="Permanent link">#</a></h2>
+<p>Each knowledge base keeps its own vocabulary. A team that subscribes to the
+organization's knowledge base does not merge with it. It records, concept by
+concept, whether its own entry is the same as, close to, broader than,
+narrower than, or related to an entry of the organization's, and a maintainer
+approves each suggested mapping. The shared knowledge base is the hub and each
+team's is a spoke. See <a href="vocabulary.html">Vocabulary across knowledge bases</a>.</p>
+<h2 id="what-stays-private">What stays private<a class="anchor" href="#what-stays-private" title="Permanent link">#</a></h2>
+<p>On a <strong>shared</strong> knowledge base, each person's reading status (unread,
+skimmed, reading, read), priorities, personal notes, and focus concepts are
+theirs alone. They are stored per person on the server and never written to
+the knowledge base's files, so nobody else sees them through the web UI, a
+search, an SQL query, a download, the git history, or the audit log. A
+paper's <code>## Notes</code> section in a shared knowledge base holds <strong>team notes</strong>,
+which every reader sees.</p>
+<p>A <strong>personal</strong> knowledge base keeps that state in its files, as on your own
+machine. A hosted personal knowledge base therefore has one person on it,
+its owner.</p>
+<h2 id="ideation-on-a-shared-knowledge-base">Ideation on a shared knowledge base<a class="anchor" href="#ideation-on-a-shared-knowledge-base" title="Permanent link">#</a></h2>
+<p>When a shared knowledge base enables the ideation extension, contributors create ideas and sessions and edit the ideas they author, a change to someone else's idea goes to that idea's authors as a proposal, and maintainers do everything. See <a href="ideation.html#sharing-and-roles">Sharing and roles</a> for the full table.</p>
+<p>A group can also keep <a href="ideation.html#group-sessions">group sessions</a>, where any contributor may speak and one turn runs at a time, and publish <a href="ideation.html#meeting-transcripts">meeting transcripts</a> as sessions after a review. A subscriber's mirror holds the group's <code>ideas/</code>, <code>sessions/</code>, and <code>results/</code> only when the subscribing knowledge base enables ideation as well (<a href="federation.html#what-the-mirror-keeps">What the mirror keeps</a>). A personal knowledge base that others subscribe to publishes none of its sessions, notes, or suggested grounding.</p>
+<h2 id="an-example-organization">An example organization<a class="anchor" href="#an-example-organization" title="Permanent link">#</a></h2>
+<p>Take a research organization shaped like JetBrains Research. The server's
+groups mirror the organization chart:</p>
+<pre><code>research                      the whole research division
+├── se-research               software engineering research
+│   └── hax                   the HAX team
+│       └── hax-copilot-study a project inside HAX
+└── ml-research               machine learning research
+    └── ml4se                 the ML4SE team
+</code></pre>
+<p>The people:</p>
+<table>
+<thead>
+<tr>
+<th>Person</th>
+<th>Direct member of</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>alice</td>
+<td><code>hax</code> (she also maintains the HAX knowledge base)</td>
+</tr>
+<tr>
+<td>bob</td>
+<td><code>hax-copilot-study</code></td>
+</tr>
+<tr>
+<td>carol</td>
+<td><code>ml4se</code></td>
+</tr>
+<tr>
+<td>dave</td>
+<td><code>research</code></td>
+</tr>
+<tr>
+<td>erin</td>
+<td>nothing (an email outside the allowed domain cannot sign in at all)</td>
+</tr>
+</tbody>
+</table>
+<p>The knowledge bases and their grants:</p>
+<table>
+<thead>
+<tr>
+<th>Knowledge base</th>
+<th>Kind</th>
+<th>Grants</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>research-commons</code></td>
+<td>shared</td>
+<td><code>org</code>: reader; alice: maintainer</td>
+</tr>
+<tr>
+<td><code>hax</code></td>
+<td>shared</td>
+<td>group <code>hax</code>: contributor; alice: maintainer</td>
+</tr>
+<tr>
+<td><code>hax-copilot-study</code></td>
+<td>shared</td>
+<td>group <code>hax-copilot-study</code>: contributor; group <code>se-research</code>: reader</td>
+</tr>
+<tr>
+<td><code>ml4se</code></td>
+<td>shared</td>
+<td>group <code>ml4se</code>: maintainer</td>
+</tr>
+<tr>
+<td><code>u-alice</code></td>
+<td>personal</td>
+<td>alice: owner</td>
+</tr>
+</tbody>
+</table>
+<p>What each person gets:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>research-commons</th>
+<th>hax</th>
+<th>hax-copilot-study</th>
+<th>ml4se</th>
+<th>u-alice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>alice</td>
+<td>maintainer</td>
+<td>maintainer</td>
+<td>reader</td>
+<td>none</td>
+<td>owner</td>
+</tr>
+<tr>
+<td>bob</td>
+<td>reader</td>
+<td>contributor</td>
+<td>contributor</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>carol</td>
+<td>reader</td>
+<td>none</td>
+<td>none</td>
+<td>maintainer</td>
+<td>none</td>
+</tr>
+<tr>
+<td>dave</td>
+<td>reader</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>Why:</p>
+<ul>
+<li>Everyone who can sign in reads <code>research-commons</code> through the <code>org</code> grant.</li>
+<li>bob is in <code>hax-copilot-study</code>, which sits below <code>hax</code>, so the grant to the
+  <code>hax</code> group reaches him: he contributes to <code>hax</code>.</li>
+<li>alice is in <code>hax</code>, which sits below <code>se-research</code>, so the <code>se-research</code>
+  grant on <code>hax-copilot-study</code> makes her a reader there. The project's
+  contributor grant is for the project group, and it does not reach up to
+  her.</li>
+<li>dave is a member of <code>research</code> itself. Grants to groups below it (<code>hax</code>,
+  <code>ml4se</code>) do not reach him, because grants only flow downward.</li>
+<li>A KB someone cannot read does not exist for them: its address answers
+  "not found", exactly like a KB that was never created.</li>
+</ul>
+<p>Setting this up with the admin CLI:</p>
+<pre><code class="language-sh">acadus-kb server group add research
+acadus-kb server group add se-research --parent research
+acadus-kb server group add hax --parent se-research
+acadus-kb server group add hax-copilot-study --parent hax
+acadus-kb server group add ml-research --parent research
+acadus-kb server group add ml4se --parent ml-research
+
+acadus-kb server group add-member hax alice@example.org
+acadus-kb server group add-member hax-copilot-study bob@example.org
+acadus-kb server group add-member ml4se carol@example.org
+acadus-kb server group add-member research dave@example.org
+
+acadus-kb server kb create research-commons --name &quot;Research commons&quot;
+acadus-kb server grant add research-commons reader --org
+acadus-kb server grant add research-commons maintainer --user alice@example.org
+
+acadus-kb server kb create hax --name HAX --owner roham@example.org
+acadus-kb server grant add hax contributor --group hax
+acadus-kb server grant add hax maintainer --user alice@example.org
+
+acadus-kb server kb create hax-copilot-study --name &quot;HAX Copilot study&quot;
+acadus-kb server grant add hax-copilot-study contributor --group hax-copilot-study
+acadus-kb server grant add hax-copilot-study reader --group se-research
+
+acadus-kb server kb create ml4se --name ML4SE
+acadus-kb server grant add ml4se maintainer --group ml4se
+
+acadus-kb server kb create u-alice --kind personal --owner alice@example.org
+</code></pre>
+<p>Changes apply on the next request: when bob leaves the project
+(<code>server group remove-member hax-copilot-study bob@example.org</code>), his next
+request to <code>hax</code> and <code>hax-copilot-study</code> answers "not found"; he still reads
+<code>research-commons</code>.</p>
+<h2 id="bringing-an-existing-knowledge-base">Bringing an existing knowledge base<a class="anchor" href="#bringing-an-existing-knowledge-base" title="Permanent link">#</a></h2>
+<p>A person who has built a knowledge base on their laptop can have an admin
+import it as the team's:</p>
+<pre><code class="language-sh">acadus-kb server kb create hax --from-folder /imports/alice-kb --owner alice@example.org
+</code></pre>
+<p>The server clones the folder, converts it to a shared knowledge base, and
+moves alice's reading status, notes, and focus concepts into her private
+rows on the server, so the team sees the records and alice still sees her
+own reading list. The folder on disk is left as it was.</p>
+<p>The import starts the hosted knowledge base with a fresh git history, so
+the commits that held alice's notes before the conversion never reach the
+team or the git export.</p>
+<h2 id="day-to-day">Day to day<a class="anchor" href="#day-to-day" title="Permanent link">#</a></h2>
+<h3 id="opening-a-knowledge-base">Opening a knowledge base<a class="anchor" href="#opening-a-knowledge-base" title="Permanent link">#</a></h3>
+<p>Sign in at the server's address. The first page lists the knowledge bases
+you can open and your role on each; your reading list and notes stay yours
+in all of them.</p>
+<p><img alt="The knowledge base switcher" src="images/server-switcher.png" /></p>
+<p>A knowledge base opens in the same web UI as on your laptop
+(<a href="web-ui.html">web-ui.md</a>). The rail shows who you are signed in as, your role
+there, and a switcher to your other knowledge bases. Buttons your role
+cannot use are not shown.</p>
+<h3 id="reading-and-notes">Reading and notes<a class="anchor" href="#reading-and-notes" title="Permanent link">#</a></h3>
+<p>Marking a paper read, skimmed, or reading changes your own list only: bob
+can be halfway through a paper alice has finished, and each sees their own
+status in Papers, Today, and the reading queue.</p>
+<p>A paper in a shared knowledge base has two notes sections. <strong>Team notes</strong>
+are for everyone who reads the knowledge base, for example what the reading
+group concluded; maintainers edit them. <strong>My notes</strong> are yours alone; no
+other person, search, download, or log shows them.</p>
+<p><img alt="A paper with team notes and my notes" src="images/paper-notes.png" /></p>
+<h3 id="adding-papers-and-running-the-pipeline">Adding papers and running the pipeline<a class="anchor" href="#adding-papers-and-running-the-pipeline" title="Permanent link">#</a></h3>
+<p>Contributors drop PDFs, DOIs, or arXiv ids on the Drop page; the server adds
+them as a job, on the server's model key. Maintainers also retry papers
+without full text, heal one paper with a PDF or a DOI, promote candidates,
+and decide proposals in Review. Jobs on one knowledge base run one after
+another; a second waits and the page says so.</p>
+<h3 id="contributing-and-reviewing">Contributing and reviewing<a class="anchor" href="#contributing-and-reviewing" title="Permanent link">#</a></h3>
+<p>A contributor sends a paper, a concept, or a challenge from their own
+knowledge base to a shared one; a maintainer of the shared knowledge base
+approves or rejects it on the Review page. Nothing arrives without that
+decision. Details and every flag are in
+<a href="#contributing-and-reviewing-in-detail">Contributing and reviewing</a> below.</p>
+<h3 id="reusing-each-others-cards">Reusing each other's cards<a class="anchor" href="#reusing-each-others-cards" title="Permanent link">#</a></h3>
+<p>A card costs a model call, and the first person to card a paper pays. The
+server keeps every card in one cache, so a paper that any team carded is not
+paid for again by another. Take two teams with different vocabularies:</p>
+<ul>
+<li>alice, who maintains <code>hax</code>, adds a paper. The server-run job cards it, and
+  publishes the card with alice as the producer.</li>
+<li>carol, who maintains <code>ml4se</code>, adds the same paper. The job finds the card in
+  the cache, checks its quotes against the text carol's knowledge base fetched,
+  and writes it with no model call.</li>
+</ul>
+<p>Each knowledge base resolves the card against its own registry. <code>ml4se</code> has a
+concept "Reliance calibration" that the card's "Trust calibration" resolves
+to; <code>hax</code> has no such concept, so there the candidate waits in pending. The two
+knowledge bases share nothing but the card. The ledger records that alice paid
+and that carol saved the same amount.</p>
+<p>When the second paper is another version of the first (an arXiv v3 of a v1, a
+journal version of a preprint), the cache finds the first card as a near hit and
+shows what differs: how many of its quotes are in the new text, how alike the
+texts and titles are, who carded it and when. Decide on the Drop page before you
+run the sync, on the paper's Source panel, or in Review: reuse the card, card
+it fresh, or mark a different paper.</p>
+<p><img alt="A near hit on the Drop page" src="images/near-hit-drop.png" /></p>
+<p>Everyone who signs in can see that a paper has been carded, its title and
+authors, who paid, and with which model. A team whose papers must not be
+listed turns publishing off for its knowledge base with <code>cache.publish = false</code>.
+Reading status and notes are never part of a card. <a href="paper-cache.html">paper-cache.md</a>
+has the details and <a href="server.html#the-ledger">server.md</a> the ledger.</p>
+<h3 id="asking-questions">Asking questions<a class="anchor" href="#asking-questions" title="Permanent link">#</a></h3>
+<p>Ask answers from the knowledge base with the tools your role allows, on the
+server's model. Your questions and answers are kept for you; others do not
+see them.</p>
+<h3 id="tokens-and-agents">Tokens and agents<a class="anchor" href="#tokens-and-agents" title="Permanent link">#</a></h3>
+<p>Tools that reach the server (the CLI, MCP clients such as Claude Code and
+Codex, scripts) authenticate with a personal access token. Each person
+creates their own on the "My tokens" page, optionally limited to one
+knowledge base and to reading only, and every token expires. The token is
+shown once.</p>
+<p><img alt="My tokens" src="images/tokens.png" /></p>
+<p>With a token, an agent reads a knowledge base over MCP at
+<code>/kb/&lt;slug&gt;/mcp</code> and works as you: it sees your reading list and notes, and
+proposals it files carry your name. See <a href="server.html#mcp">server.md</a> for the
+commands. Revoking a token, leaving a group, or losing a grant takes effect
+on the next request.</p>
+<h3 id="for-admins">For admins<a class="anchor" href="#for-admins" title="Permanent link">#</a></h3>
+<p>The admin pages mirror the admin CLI: users, groups with their parents and
+members, hosted knowledge bases, grants, and the audit log.</p>
+<p><img alt="Groups" src="images/admin-groups.png" /></p>
+<p><img alt="Grants on one knowledge base" src="images/admin-grants.png" /></p>
+<h2 id="contributing-and-reviewing-in-detail">Contributing and reviewing in detail<a class="anchor" href="#contributing-and-reviewing-in-detail" title="Permanent link">#</a></h2>
+<h3 id="sending">Sending<a class="anchor" href="#sending" title="Permanent link">#</a></h3>
+<p>Your knowledge base subscribes to the shared one first
+(<a href="federation.html">federation.md</a>): an <code>[[upstreams]]</code> entry with the server's
+address and the variable that holds your personal access token, or with the
+path of a shared folder. Then:</p>
+<pre><code class="language-sh">acadus-kb contribute paper pan2024losttranslation-crf7kd --to hax --plan   # prints what would be sent, sends nothing
+acadus-kb contribute paper pan2024losttranslation-crf7kd --to hax
+acadus-kb contribute paper pan2024losttranslation-crf7kd --to hax --team-notes --pdf ~/papers/pan2024.pdf
+acadus-kb contribute concept calibrated-trust --to hax
+acadus-kb contribute challenge over-reliance-on-assistants --to hax
+acadus-kb contributions                     # what you sent and what became of it; --to hax for one upstream
+acadus-kb ideation contribute IDEA_ID --to hax --plan   # an idea, when the extension is enabled in both knowledge bases
+</code></pre>
+<p>To a server (<code>url</code> upstream) the contribution goes to
+<code>POST &lt;url&gt;/api/contributions</code> with your token, and the server files it as
+you; you need the contributor role there. To a shared folder (<code>path</code>
+upstream) it is filed straight into that folder under its lock, as the
+person <code>--user EMAIL</code>, <code>ACADUS_USER</code>, or <code>git config user.email</code> names. A
+hosted personal knowledge base contributes from the server itself
+(<code>POST /kb/&lt;own&gt;/api/contribute</code>), to a shared knowledge base on the same
+server where its owner has the contributor role.</p>
+<p>What a paper contribution carries, and nothing else:</p>
+<table>
+<thead>
+<tr>
+<th>Sent</th>
+<th>Kept in your knowledge base</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The work ids (DOI, arXiv, OpenAlex, Semantic Scholar, URL), title, authors, year, venue, link, and abstract</td>
+<td>Your reading status, priority, and the dates in your <code>reading</code> block</td>
+</tr>
+<tr>
+<td>The card: summary, method, limitations, conclusions, claims, and the concept, challenge, and related-work candidates, each with its quote and location, plus the text hash, card version, and model it was made with</td>
+<td>Your notes, unless you pass <code>--team-notes</code></td>
+</tr>
+<tr>
+<td>Your notes on the paper, only with <code>--team-notes</code>; they become the paper's team notes there, which every reader sees</td>
+<td>Your focus concepts</td>
+</tr>
+<tr>
+<td>Your PDF, only with <code>--pdf FILE</code></td>
+<td>Tags, the Zotero item key, and the PDF's file hash, which belong to your library</td>
+</tr>
+<tr>
+<td></td>
+<td>The links, claim links, and "What's new here" your knowledge base computed</td>
+</tr>
+</tbody>
+</table>
+<p>An idea is the one kind that an extension adds (<code>ideation</code>, enabled in both
+knowledge bases):</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Sent</th>
+<th>Kept in your knowledge base</th>
+<th>Becomes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>paper</code></td>
+<td>Metadata and card, notes with <code>--team-notes</code>, a PDF with <code>--pdf</code></td>
+<td>Reading state, notes, tags, links</td>
+<td>A paper, through intake</td>
+</tr>
+<tr>
+<td><code>concept</code>, <code>challenge</code></td>
+<td>Label, aliases, definition, parents or scope</td>
+<td>Links made in your knowledge base</td>
+<td>A registry entry; your next pull maps it</td>
+</tr>
+<tr>
+<td><code>idea</code></td>
+<td>Type, title, current and earlier statements with versions, authors, accepted grounding on the upstream's own records</td>
+<td>Sessions and turn text, notes, suggested grounding, results, grounding on other records</td>
+<td>A new draft idea with <code>contributed_by</code>, <code>contributed_at</code>, <code>contributed_from</code>; your next pull links yours to it</td>
+</tr>
+</tbody>
+</table>
+<p>The receiving knowledge base accepts an idea only when it enables ideation, and
+refuses a payload with personal state before ideation reads it. See
+<a href="ideation.html#contributing-an-idea">Contributing an idea</a>.</p>
+<p>When a paper cache is configured (<a href="paper-cache.html">paper-cache.md</a>), the card
+is published to it before it is sent, so the shared knowledge base and
+everyone else can reuse it. A concept or challenge carries its label,
+aliases, definition, and its parents (for a challenge, the concepts it is
+about), each by label and, when one of your <code>exactMatch</code> mappings names it,
+by the shared knowledge base's slug.</p>
+<p>Sending the same paper again while your first contribution waits is a no-op
+that names the open proposal. A contribution that was rejected is not filed
+again unchanged; change it (for example add <code>--team-notes</code>) and it is a new
+one.</p>
+<h3 id="reviewing">Reviewing<a class="anchor" href="#reviewing" title="Permanent link">#</a></h3>
+<p>Review lists each contribution with who sent it, the record (title,
+authors, ids, the model that made the card), its claims with their quotes,
+the concepts and challenges it links, the team notes it shares, and what
+approving does about the card:</p>
+<table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>What approving does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>card reused, quotes checked</td>
+<td>The contributor sent the PDF. Its text becomes this knowledge base's own, every quote is checked against it, and the card is reused for no model call; a card whose quotes are mostly missing is not reused, and the next sync cards the paper</td>
+</tr>
+<tr>
+<td>card reused, quotes as sent</td>
+<td>This knowledge base has no text of the paper yet. The card is reused with the contributor's quotes, and the record says so: <code>extraction.text_source: contributed</code> and <code>reused.trusted_quotes: true</code> on the card's stage record. The next sync fetches the text through the usual ladder; once it has it, the quotes are checked against it, and a different text goes through the check for a changed text that <code>card.on_text_change</code> sets (<a href="paper-cache.html#your-own-card-when-the-text-changes">paper-cache.md</a>)</td>
+</tr>
+<tr>
+<td>card to pay for, about $X</td>
+<td>The card was made with another card prompt or schema, or there is none. The paper is added without a card and the next sync cards it, at about the cost shown</td>
+</tr>
+<tr>
+<td>keeps its own card</td>
+<td>The paper is already here (same DOI, arXiv id, OpenAlex or Semantic Scholar id, or the same title, first author, and year). Approving adds the ids it lacks and appends the shared team notes, marked with who sent them and when; it never makes a second record</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="A contributed paper on the Review page" src="images/review-contribution.png" /></p>
+<p>Approving a paper runs it through intake (a likely duplicate becomes a
+<code>dedupe-papers</code> proposal, as for any new paper), resolves its concept and
+challenge candidates against this knowledge base's vocabulary, and passes
+the validation gate. Approving a concept or challenge adds it to the
+registry with the contributor's definition, under the parents that exist
+here; when none of them does, the maintainer picks one (<code>acadus-kb proposals
+approve ID --target SLUG</code>, or the picker on the Review page). Approving
+never calls a model or the network. On the org server, taking a contributor's
+card is a reuse in the server's <a href="paper-cache.html#the-servers-ledger">ledger</a>:
+a <code>reused</code> row for the maintainer who approved, in the approving knowledge
+base, with the saving and the contributor as the card's producer.</p>
+<p>A record that arrived by contribution carries <code>contributed_by</code> and
+<code>contributed_at</code>, and its page says so:</p>
+<p><img alt="A paper's page with its attribution" src="images/paper-attribution.png" /></p>
+<h3 id="following-up">Following up<a class="anchor" href="#following-up" title="Permanent link">#</a></h3>
+<p><code>acadus-kb contributions</code> asks each upstream for the status of what you sent
+(<code>queued</code>, <code>open</code>, <code>approved</code>, <code>rejected</code>, <code>obsolete</code>), with what an approved
+one became and the maintainer's note. On the server, Review shows the same
+list as "My contributions":</p>
+<p><img alt="My contributions on the Review page" src="images/my-contributions.png" /></p>
+<p>When a concept or challenge of yours is
+accepted, your next <code>acadus-kb pull</code> writes an <code>exactMatch</code> mapping from your
+entry to the new one (<a href="vocabulary.html">vocabulary.md</a>), with
+<code>semapv:ManualMappingCuration</code> and you as its author; on a hosted knowledge
+base the Pull button does the same. An approved idea links your idea to the
+new one after your next pull, from <code>acadus-kb pull</code> or the web Pull button, on a hosted knowledge base too
+(a <code>contributed-as</code> link with the upstream as its layer, shown on your idea's page).</p>
+<p>A contribution that reaches the server while a job runs on that knowledge
+base waits as <code>queued</code> and is filed when the job ends, or when the server
+starts again after a restart.</p>
+<h3 id="what-stays-private-precisely">What stays private, precisely<a class="anchor" href="#what-stays-private-precisely" title="Permanent link">#</a></h3>
+<ul>
+<li>A contribution is built from your record after the reading block,
+  <code>added_at</code>, and the notes are removed (<code>personal.strip_personal</code>), and
+  only the fields in the table above are copied out of it. Your notes are
+  sent only with <code>--team-notes</code>, and <code>--plan --team-notes</code> prints their
+  exact text first.</li>
+<li>Every payload is checked again where it arrives, by the same code on a
+  server and in a shared folder. A payload with a key named <code>reading</code>,
+  <code>read_at</code>, <code>priority</code>, <code>added_at</code>, <code>notes</code>, <code>personal_notes</code>, <code>my_notes</code>,
+  <code>overlay</code>, <code>focus</code>, or <code>focus_concepts</code> at any depth, with text that holds a
+  YAML <code>reading:</code> block or a <code>## Notes</code> heading, with a field the format
+  does not name, or above the size caps is refused (400 or 413) and nothing
+  of it is stored.</li>
+<li>The server keeps the checked payload only while it waits for a running
+  job. Once filed, the proposal in the shared knowledge base is the one copy,
+  and like every proposal it is in that knowledge base's git history, its
+  snapshot, and its export.</li>
+<li>The audit log records each contribution as ids and a kind (received,
+  filed, approved, rejected, refused); never a record, a card, a title, or
+  notes.</li>
+<li>What every reader of the shared knowledge base can see: your email as the
+  contributor, on the proposal and on the record, and the team notes you
+  chose to share.</li>
+<li><code>tests/test_server_contributions.py::test_full_leak_audit_contribution_without_team_notes</code>
+  contributes a paper with notes and a reading block over HTTP and checks
+  that neither appears in any table of the server's database, the shared
+  knowledge base's folder, its git history, the snapshot, the git export,
+  the audit log, or the job logs.</li>
+</ul>
+<h2 id="tested-scenario">Tested scenario<a class="anchor" href="#tested-scenario" title="Permanent link">#</a></h2>
+<p><code>tests/test_org_scenario.py</code> runs this page's example organization end to end,
+on SQLite and on Postgres, every time the test suite runs. It starts
+<code>acadus-kb serve server</code> as a separate process in <code>oidc</code> mode against a local
+OpenID Connect issuer, so people sign in through the real redirect and callback
+flow, and every model call goes to a scripted OpenAI-compatible endpoint on a
+local port. The org differs from the example above in a few grants:</p>
+<table>
+<thead>
+<tr>
+<th>Knowledge base</th>
+<th>Grants in the test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>research-commons</code></td>
+<td><code>org</code>: reader; group <code>research</code>: contributor; alice and carol: maintainer. It reads <code>hax</code> in place as an upstream</td>
+</tr>
+<tr>
+<td><code>hax</code></td>
+<td>group <code>hax</code>: contributor; alice: maintainer</td>
+</tr>
+<tr>
+<td><code>ml4se</code></td>
+<td>group <code>ml4se</code>: maintainer</td>
+</tr>
+<tr>
+<td><code>hax-copilot-study</code></td>
+<td>group <code>hax-copilot-study</code>: contributor; group <code>se-research</code>: reader</td>
+</tr>
+<tr>
+<td><code>u-alice</code></td>
+<td>personal, alice: owner</td>
+</tr>
+</tbody>
+</table>
+<p>bob is a member of both <code>hax</code> and <code>hax-copilot-study</code>, and he also keeps a
+knowledge base on his laptop (a folder) that subscribes to <code>hax</code> and
+<code>research-commons</code> with his token.</p>
+<p>What the test checks, in order:</p>
+<ol>
+<li>alice, bob, carol, and dave sign in and see the roles the nesting gives
+   them; erin (another domain) is refused and gets no account. Removing carol
+   from <code>ml4se</code> and bob from <code>hax-copilot-study</code> changes their access on the
+   next request.</li>
+<li>alice drops three PDFs on <code>hax</code>; the sync job cards them on the server's key,
+   pushes to the export remote, and publishes the cards with alice as producer.</li>
+<li>carol adds one of them to <code>ml4se</code>: an exact cache hit, no card call, and
+   the ledger credits the saving to carol and the card to alice.</li>
+<li>dave adds the arXiv v2 of a <code>hax</code> paper to <code>research-commons</code> (<code>verify</code>): an
+   <code>arxiv-version</code> near hit whose quotes all survive, reused with no model call.
+   A journal version with a DOI is a <code>preprint-published</code> near hit that waits as
+   a <code>reuse-card</code> proposal, which carol approves. The same v2 in
+   <code>hax-copilot-study</code> (<code>ask</code>) waits for a decision.</li>
+<li>On his laptop, bob cards two papers, pulls, marks upstream papers read,
+   writes notes on an upstream and a local paper, runs <code>mappings suggest</code>,
+   approves a <code>map-concept</code>, finds an upstream concept through the mapping,
+   copies a paper with its card from the mirror, and asks a question that reads
+   both layers.</li>
+<li>bob contributes a paper (without <code>--team-notes</code>) and a concept to <code>hax</code>; he
+   cannot approve them, alice does, and his next pull writes the <code>exactMatch</code>.</li>
+<li>alice and bob mark the same <code>hax</code> paper differently and write notes, and ask
+   a question each. Every GET route of the hosted API, the MCP tools <code>get</code>,
+   <code>queue</code>, <code>mark</code>, <code>sql</code>, and <code>search</code>, search, Ask history, and the snapshot
+   show each person only their own state.</li>
+<li>A grant to dave works at once and its removal makes <code>hax</code> "not found" for him
+   on the page, the API, MCP, and the snapshot. A token limited to <code>hax</code> does
+   not reach <code>ml4se</code>, a read-only token cannot mark, revoked tokens fail on the
+   next request, and <code>research-commons</code> shows its <code>hax</code> layer to alice and not
+   to dave.</li>
+<li>The server is stopped (SIGTERM) while a sync waits on the model: the job reads
+   <code>interrupted</code>, a contribution sent meanwhile is filed after the restart,
+   <code>validate</code> passes, and the next sync cards the paper.</li>
+<li>A leak audit searches every note and the reading values that only one
+    person's overlay holds in every table of the database, every hosted folder
+    and its full git history, every snapshot, every export remote, the audit
+    log, the job logs, the server's log, the paper cache, the requests the
+    server's model key sent, and bob's contribution as filed. A note may appear
+    only in its author's own rows (and alice's personal notes in <code>u-alice</code>).</li>
+<li>A JSON backup restored into a fresh database answers a sample of routes,
+    each person's state included, exactly as before, and takes new writes.</li>
+</ol>
+<p>The test covers the paths listed here with scripted model answers and
+synthetic PDFs. It does not reach Google, a real model, or the metadata
+services, and it runs on one machine.</p>
+    
+  </article>
+  <nav class="pager"><a href="server.html"><span>previous</span>Org server</a><a href="queries.html" style="text-align:right"><span>next</span>Queries</a></nav>
+</main>
+</div>
+</body>
+</html>

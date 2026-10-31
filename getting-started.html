@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html" aria-current="page"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Getting started</b><span>docs/getting-started.md</span></div>
+    <h1 id="getting-started">Getting started<a class="anchor" href="#getting-started" title="Permanent link">#</a></h1>
+<p>This page takes you from nothing to a knowledge base you can query, in about
+fifteen minutes plus the time the first cards take.</p>
+<h2 id="1-install">1. Install<a class="anchor" href="#1-install" title="Permanent link">#</a></h2>
+<p>You need Python 3.12 or later, git, and the
+<a href="https://code.claude.com">Claude Code</a> CLI (version 2.1.274 or later).</p>
+<pre><code class="language-sh">uv tool install git+ssh://git@github.com/JetBrains-Research/acadus-kb.git
+acadus-kb --version
+</code></pre>
+<p>The repository is internal to the JetBrains Research organization, so the
+install needs a GitHub account with access to it. <code>pipx install
+git+ssh://...</code> works the same way.</p>
+<p>Model calls go through <code>claude -p</code>. Either log in once with <code>claude auth
+login</code>, or set <code>ANTHROPIC_API_KEY</code> (and <code>ANTHROPIC_BASE_URL</code> for a gateway).
+With an API key set, calls run with <code>--bare</code>, which keeps your own Claude Code
+settings, hooks, and <code>CLAUDE.md</code> out of the extraction context. Without the
+Claude CLI, see <a href="#running-without-claude-code">Running without Claude Code</a>.</p>
+<h2 id="2-create-a-knowledge-base">2. Create a knowledge base<a class="anchor" href="#2-create-a-knowledge-base" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb init ~/research/code-translation --name &quot;Code translation&quot;
+cd ~/research/code-translation
+acadus-kb doctor
+</code></pre>
+<p><code>init</code> writes <code>acadus-kb.toml</code>, the folders, the prompts and schemas the
+stages use, and a git repository with a first commit. <code>doctor</code> checks the
+provider (for <code>claude-cli</code>: the <code>claude</code> binary, its version and
+authentication, and the context isolation mode; for <code>codex-cli</code>: the <code>codex</code>
+binary, its version and login, and whether a global <code>AGENTS.md</code> reaches the
+calls; for <code>openai-compatible</code>: the
+endpoint and the key), the Python dependencies, and, when enabled, the Zotero
+paths. <code>doctor --smoke</code> also makes a few small real calls (a few cents): four
+for the Claude CLI contract the cards need, three for the Codex CLI, or one
+structured call for the other providers, which also records the
+structured-output mode that worked.</p>
+<p>Set a contact email so Crossref, OpenAlex, and Unpaywall answer politely
+(Unpaywall requires one):</p>
+<pre><code class="language-toml"># acadus-kb.toml
+[sources]
+email = &quot;you@jetbrains.com&quot;
+</code></pre>
+<h2 id="3-add-papers">3. Add papers<a class="anchor" href="#3-add-papers" title="Permanent link">#</a></h2>
+<p>Any mix of these works:</p>
+<pre><code class="language-sh">cp ~/Downloads/*.pdf inbox/                       # PDFs and .bib files in inbox/
+acadus-kb add 10.1145/3597503.3639226             # a DOI
+acadus-kb add 2308.10620 https://example.org/a.pdf  # an arXiv id, a URL
+acadus-kb add refs.bib reading-list.txt           # BibTeX, or a file with one id per line
+</code></pre>
+<p><code>add</code> runs the pipeline for those items right away. Files in <code>inbox/</code> wait
+for the next <code>sync</code>. Before <code>add</code> writes anything, it checks each item
+against the library; if one likely duplicates a paper you have, it asks
+whether to skip it, attach it to the existing paper, or add it anyway. Pass
+<code>--on-duplicate skip|attach|add</code> to decide up front.</p>
+<h2 id="4-sync">4. Sync<a class="anchor" href="#4-sync" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb sync --plan     # papers to intake, texts to fetch, cards to compute, estimated cost
+acadus-kb sync
+</code></pre>
+<p>A sync runs every stage over whatever is new or stale: intake, acquire,
+card, resolve, link, delta, synthesize, and index. A card cost about $0.25
+with Sonnet 5 at medium effort when this was measured for v1; the defaults
+are now Sonnet 5.5 at high effort, so read the plan's estimate, which is
+calibrated against the costs earlier runs recorded. <code>--budget-usd 5</code> stops starting model calls once five dollars
+are spent. Every run writes a log under <code>.acadus-kb/runs/</code> with the cost of
+each call and every quote the evidence check rejected.</p>
+<p>With <code>team.auto_commit = true</code> (the default), each sync ends with a commit,
+so <code>git log</code> is the history of your knowledge base.</p>
+<h2 id="5-look-at-what-you-have">5. Look at what you have<a class="anchor" href="#5-look-at-what-you-have" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb serve web --open           # the web UI
+acadus-kb search &quot;functional equivalence&quot;
+acadus-kb challenges --status open
+acadus-kb contradictions
+acadus-kb queue                      # what to read next, and why
+acadus-kb get pan2024losttranslation-crf7kd --format md
+</code></pre>
+<p>Or open the folder as an Obsidian vault: every record is Markdown with
+wikilinks between papers, concepts, and challenges.</p>
+<h2 id="6-connect-your-agent">6. Connect your agent<a class="anchor" href="#6-connect-your-agent" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-kb agent install claude      # or: codex
+</code></pre>
+<p>Then ask Claude Code or Codex about your papers. See <a href="agents.html">agents.md</a>.</p>
+<h2 id="running-without-claude-code">Running without Claude Code<a class="anchor" href="#running-without-claude-code" title="Permanent link">#</a></h2>
+<p>The Claude CLI is the default, and nothing else needs to be installed for it.
+To use another route to a model, set <code>provider.kind</code> in <code>acadus-kb.toml</code>.
+<code>openai-compatible</code> works with any endpoint that speaks the OpenAI
+chat-completions wire. <code>anthropic-sdk</code> calls the Anthropic Messages API, either
+directly (<code>pip install acadus-kb[sdk]</code> and <code>ANTHROPIC_API_KEY</code>) or through a
+gateway you name with <code>provider.base_url</code>.</p>
+<p>The two kinds are not interchangeable on every gateway. JetBrains Central's
+OpenAI wire serves OpenAI models (the <code>gpt-5</code> family and similar). Claude
+models, Opus 5.5 for Ask included, are reached through Central's Anthropic
+wire, which is the <code>anthropic-sdk</code> kind. Pick the kind by the model family you
+want, and use the other wire for the other family. Card calls, light calls,
+synthesis, and the Ask harness all run on either kind.</p>
+<p>Each example below sets the endpoint, the name of the environment variable
+that holds the key, and the models. The key itself stays in the environment.
+A Central URL contains a secret path segment (<code>.../wire/&lt;secret&gt;/&lt;agent&gt;/&lt;route&gt;</code>),
+so keep it out of the file: <code>base_url_env</code> names an environment variable that
+holds the URL. acadus-kb shows only the scheme, host, and port of a base URL,
+in <code>doctor</code>, in errors, in run logs, and in the capability cache.</p>
+<p><strong>JetBrains Central, Anthropic wire</strong> (Claude models; ask the Central
+administrators for the Anthropic URL and a key):</p>
+<pre><code class="language-toml">[provider]
+kind = &quot;anthropic-sdk&quot;
+base_url_env = &quot;CENTRAL_ANTHROPIC_URL&quot;     # the full URL, secret segment included
+api_key_env = &quot;CENTRAL_API_KEY&quot;
+model_card = &quot;claude-sonnet-5-5&quot;
+model_light = &quot;claude-sonnet-5-5&quot;
+model_synth = &quot;claude-sonnet-5-5&quot;
+model_ask = &quot;claude-opus-5-5&quot;
+</code></pre>
+<p><strong>JetBrains Central, OpenAI wire</strong> (OpenAI models):</p>
+<pre><code class="language-toml">[provider]
+kind = &quot;openai-compatible&quot;
+base_url_env = &quot;CENTRAL_OPENAI_URL&quot;
+api_key_env = &quot;CENTRAL_API_KEY&quot;
+model_card = &quot;gpt-5.5&quot;
+model_light = &quot;gpt-5.5&quot;
+model_synth = &quot;gpt-5.5&quot;
+model_ask = &quot;gpt-5.5&quot;
+
+[pricing.&quot;gpt-5.5&quot;]               # USD per million tokens; copy the current prices from Central
+input = 1.25
+output = 10.0
+</code></pre>
+<p><strong>A LiteLLM proxy</strong> (the model names are the ones the proxy's config
+defines; add a <code>[pricing]</code> entry for each, or the proxy's cost header is
+used when no budget is set):</p>
+<pre><code class="language-toml">[provider]
+kind = &quot;openai-compatible&quot;
+base_url = &quot;http://localhost:4000/v1&quot;
+api_key_env = &quot;LITELLM_API_KEY&quot;
+model_card = &quot;sonnet&quot;
+model_light = &quot;sonnet&quot;
+model_synth = &quot;sonnet&quot;
+model_ask = &quot;sonnet&quot;
+
+[pricing.&quot;sonnet&quot;]
+input = 2.0
+output = 10.0
+</code></pre>
+<p><strong>OpenAI:</strong></p>
+<pre><code class="language-toml">[provider]
+kind = &quot;openai-compatible&quot;
+base_url = &quot;https://api.openai.com/v1&quot;      # api_key_env defaults to OPENAI_API_KEY
+model_card = &quot;gpt-5&quot;
+model_light = &quot;gpt-5-mini&quot;
+model_synth = &quot;gpt-5&quot;
+model_ask = &quot;gpt-5&quot;
+effort_card = &quot;medium&quot;
+
+[pricing.&quot;gpt-5&quot;]                 # USD per million tokens; copy the current prices from OpenAI
+input = 1.25
+output = 10.0
+
+[pricing.&quot;gpt-5-mini&quot;]
+input = 0.25
+output = 2.0
+</code></pre>
+<p>Check the setup before the first sync:</p>
+<pre><code class="language-sh">export CENTRAL_API_KEY=...        # whichever variable api_key_env names
+acadus-kb doctor                  # the endpoint answers; the key is set (its value is never printed)
+acadus-kb doctor --smoke          # one small call; reports and remembers the structured-output mode
+acadus-kb sync --plan
+</code></pre>
+<p>Check the prices in the examples against your provider's list. A model that is not under <code>[pricing]</code> runs without a cost figure,
+and <code>--budget-usd</code> refuses to start with it. How the structured-output modes
+and the other <code>provider.*</code> keys work is in
+<a href="configuration.html#the-openai-compatible-provider">configuration.md</a>, and
+<a href="troubleshooting.html#model-calls">troubleshooting.md</a> covers the errors.</p>
+<h3 id="codex-with-a-chatgpt-plan">Codex with a ChatGPT plan<a class="anchor" href="#codex-with-a-chatgpt-plan" title="Permanent link">#</a></h3>
+<p>A ChatGPT plan that includes Codex can run every stage through the Codex CLI:</p>
+<pre><code class="language-sh">npm install -g @openai/codex
+codex login
+acadus-kb init ~/research/code-translation --provider codex-cli
+acadus-kb doctor
+</code></pre>
+<p><code>--provider codex-cli</code> writes <code>provider.kind = "codex-cli"</code> and the Codex
+models: <code>gpt-6-sol</code> for cards and synthesis, <code>gpt-6-luna</code> for the light calls,
+and <code>gpt-6-astra</code> for Ask. For an existing knowledge base, set
+<code>kind = "codex-cli"</code> under <code>[provider]</code> and delete the <code>model_*</code> keys, or set
+them to models your plan offers. Ask runs through <code>codex exec</code> with the
+knowledge base's MCP server. The calls count against the plan's usage limits;
+Codex reports no cost, so <code>--budget-usd</code> needs the models under <code>[pricing]</code>.
+<code>doctor</code> warns when your <code>~/.codex/AGENTS.md</code> would reach the calls, and
+<a href="configuration.html#the-codex-cli-provider">configuration.md</a> shows how to give
+them a separate Codex home.</p>
+<h3 id="ask-without-claude-code">Ask without Claude Code<a class="anchor" href="#ask-without-claude-code" title="Permanent link">#</a></h3>
+<p>With <code>anthropic-sdk</code> or <code>openai-compatible</code>, Ask runs in acadus-kb's own agent
+harness (with <code>codex-cli</code> it runs through <code>codex exec</code>, above): a loop that gives the model the same read tools the MCP server offers
+(<code>search</code>, <code>get</code>, <code>neighbors</code>, <code>path</code>, <code>challenges</code>, <code>contradictions</code>,
+<code>timeline</code>, <code>queue</code>, <code>sql</code>) and runs them in process. It uses <code>provider.model_ask</code>
+at <code>provider.effort_ask</code>, and it needs that model under <code>[pricing]</code>, because
+<code>web.ask_budget_usd</code> caps the spend. <code>acadus-kb ask "&lt;question&gt;"</code> and the web
+page choose the engine the same way; see <a href="web-ui.html#ask">web-ui.md</a> and
+<a href="cli.html">cli.md</a>.</p>
+<pre><code class="language-sh">acadus-kb ask &quot;Which papers disagree about review latency?&quot;
+</code></pre>
+<h2 id="zotero">Zotero<a class="anchor" href="#zotero" title="Permanent link">#</a></h2>
+<p>acadus-kb reads Zotero, never writes to it. The local mode reads
+<code>~/Zotero/zotero.sqlite</code> read-only, so Zotero may stay open:</p>
+<pre><code class="language-toml">[sources.zotero]
+enabled = true
+mode = &quot;local&quot;                     # or &quot;api&quot; with user_id and ZOTERO_API_KEY
+collections = [&quot;Thesis/Reading&quot;]   # names or collection keys; empty means the whole library
+</code></pre>
+<p>Each sync then picks up items added or changed since the last one, with
+their PDFs. A paper's <code>source_ids.zotero</code> is its Zotero item key, which
+zotero-mcp uses too.</p>
+<h2 id="the-daily-loop">The daily loop<a class="anchor" href="#the-daily-loop" title="Permanent link">#</a></h2>
+<ol>
+<li>Drop new PDFs on the web UI's Drop page, or let Zotero feed the sync.</li>
+<li>Read Today: what to read next, which challenges moved, what waits for you.</li>
+<li>Decide proposals on Review: merges, aliases, duplicates, challenge status.</li>
+<li>Fix papers without full text from the Papers view's "needs attention"
+   filter (see <a href="web-ui.html#healing-a-paper">web-ui.md</a>).</li>
+<li>Mark what you read (<code>acadus-kb mark &lt;id&gt; read</code>, or the paper page), and
+   write your own notes under <code>## Notes</code> in the paper's file.</li>
+</ol>
+<h2 id="upgrading-from-1x">Upgrading from 1.x<a class="anchor" href="#upgrading-from-1x" title="Permanent link">#</a></h2>
+<p>Version 2.0 adds the org server, subscriptions, the paper cache, vocabulary
+mappings, and contributions (see <a href="index.html#teams-and-organizations">Teams and organizations in the
+README</a>). None of them is on until you
+configure it, and a knowledge base that does not use them works as before.
+The changes you may notice on a knowledge base that stays local:</p>
+<ul>
+<li><strong>Existing knowledge bases open unchanged.</strong> There is no migration. Your
+  records, registry, and <code>acadus-kb.toml</code> are read as they were, and
+  <code>kb.kind</code> defaults to <code>personal</code>, which keeps reading status, notes, and
+  focus concepts in the records as before.</li>
+<li><strong>Model pins in your <code>acadus-kb.toml</code> stay.</strong> A file written by 1.x names
+  <code>claude-sonnet-5</code> for cards, light calls, and synthesis, and
+  <code>effort = "medium"</code>, and both keep applying. A key your file does not set
+  takes the new default (below). Check the cost of that with <code>acadus-kb sync
+  --plan</code> before the next sync.</li>
+<li><strong>New knowledge bases default to Sonnet 5.5 and Opus 5.5.</strong> <code>init</code> writes
+  <code>claude-sonnet-5-5</code> for cards, light calls, and synthesis, <code>claude-opus-5-5</code>
+  for Ask, and the per-stage efforts <code>effort_card = "high"</code>, <code>effort_light =
+  "low"</code>, <code>effort_synth = "medium"</code>, and <code>effort_ask = "high"</code>. Opus 5.5 is
+  used only by the Ask harness (any provider but <code>claude-cli</code>); Ask through
+  <code>claude -p</code> still uses <code>model_synth</code>. A card at high effort costs more than
+  one at medium, and <code>sync --plan</code> shows the estimate.</li>
+<li><strong>A model change no longer re-cards.</strong> Editing <code>provider.model_card</code> leaves
+  every card current, so a config edit cannot raise your costs. <code>sync --plan</code>
+  reports <code>cards_older_model</code>, and <code>acadus-kb recard --older-than-model
+  --plan</code> prices a re-card with the new model before you run it. Cards made
+  by 1.x, whose version hash included the model, still count as current.
+  Editing a prompt or a schema marks cards stale as before.</li>
+<li><strong>A paper's card survives a text change.</strong> <code>card.on_text_change</code> is
+  <code>verify</code> by default: when a paper's text changes (a new arXiv version
+  replaced the old one) and at least <code>card.evidence_ratio</code> (0.90) of the
+  card's quotes are still in the new text, the card is kept. 1.x cards the
+  paper again. Set <code>card.on_text_change = "recard"</code> for the earlier
+  behaviour, or <code>"ask"</code> to file a <code>reuse-card</code> proposal and decide each case.</li>
+<li><strong><code>mappings.auto</code> spends light calls after a pull.</strong> It applies only once
+  you list <code>[[upstreams]]</code>. After a <code>pull</code> that fetched something, <code>mappings
+  suggest</code> runs for that upstream: label matches are free, and the rest go to
+  the light model in batches, capped at <code>mappings.auto_budget_usd</code> (default
+  $0.25) for each upstream fetched. Each result is a proposal you approve.
+  Set <code>mappings.auto = false</code> to run <code>acadus-kb mappings suggest</code> yourself
+  (<code>--plan</code> prices it), or pass <code>pull --offline</code>, which never suggests.</li>
+<li><strong>The <code>anthropic-sdk</code> provider sends a different request.</strong> It now asks for
+  structured output through <code>output_config.format</code>, passes the effort as
+  <code>output_config.effort</code>, sends no <code>thinking</code> parameter, and no longer forces
+  <code>tool_choice</code>, which Sonnet 5.5 and Opus 5.5 reject. It needs
+  <code>anthropic&gt;=1.15</code> (<code>pip install -U 'acadus-kb[sdk]'</code>). <code>provider.max_output_tokens</code>
+  defaults to 64000 and larger requests stream. A model missing from
+  <code>[pricing]</code> now has no cost (the run log records <code>null</code>) where it used to
+  be priced as Sonnet, so add it under <code>[pricing]</code> before using
+  <code>--budget-usd</code>, which refuses to start without a price.</li>
+<li><strong>Metadata from OpenAlex and Semantic Scholar is checked.</strong> A record whose
+  title is less than 0.90 similar to the paper's, or whose year is more than
+  one year away, no longer contributes ids; the run says so under
+  <code>metadata_warnings</code>. See
+  <a href="troubleshooting.html">troubleshooting.md</a> for repairing a record that
+  already has a wrong id.</li>
+</ul>
+<h3 id="trying-the-org-server">Trying the org server<a class="anchor" href="#trying-the-org-server" title="Permanent link">#</a></h3>
+<p>On one machine, with Postgres and placeholder credentials:</p>
+<pre><code class="language-sh">docker compose -f docker-compose.server.yml up -d --build --wait
+</code></pre>
+<p>Sign in at <code>http://127.0.0.1:8480/auth/login</code> with the bootstrap token, and
+create users, groups, and knowledge bases with <code>acadus-kb server ...</code> (see
+<a href="deployment.html#local-org-server-with-docker-compose">Local org server with Docker
+Compose</a>). Without
+Docker, <code>pip install 'acadus-kb[server]'</code>, <code>acadus-kb server init</code>, and
+<code>acadus-kb serve server</code> run it against SQLite (<a href="server.html#install-and-start">The org server</a>).</p>
+<p>For a cluster, <code>deploy/k8s/</code> holds kustomize manifests for the <code>hax</code> namespace:
+<code>kubectl kustomize deploy/k8s/overlays/hax</code> renders them, and <a href="deployment.html#org-server-on-kubernetes">Org server on
+Kubernetes</a> covers the Google OAuth
+client, the secrets, the exposure choice, upgrades, and backups.</p>
+<p>To read a hosted knowledge base from your own, add an <code>[[upstreams]]</code> entry
+with a personal access token and run <code>acadus-kb pull</code> (<a href="federation.html">Subscriptions</a>).</p>
+    
+  </article>
+  <nav class="pager"><a href="index.html"><span>previous</span>Overview</a><a href="architecture.html" style="text-align:right"><span>next</span>Architecture</a></nav>
+</main>
+</div>
+</body>
+</html>

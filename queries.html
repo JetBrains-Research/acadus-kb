@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Querying the index#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html" aria-current="page"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Queries</b><span>docs/queries.md</span></div>
+    <h1 id="querying-the-index">Querying the index<a class="anchor" href="#querying-the-index" title="Permanent link">#</a></h1>
+<p><code>acadus-kb sql "&lt;select ...&gt;"</code> and the MCP <code>sql</code> tool run read-only SQL
+against <code>.acadus-kb/index.sqlite</code> (and, with upstreams, against their mirrors; see
+<a href="#querying-upstreams">Querying upstreams</a>). Only <code>SELECT</code> and <code>WITH ... SELECT</code>
+statements are accepted, one at a time, and results are capped at 200 rows.
+The index is rebuilt from the files, so nothing here can change the
+knowledge base.</p>
+<h2 id="schema">Schema<a class="anchor" href="#schema" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Columns</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nodes</code></td>
+<td><code>id, kind, label, status, year, json</code></td>
+<td><code>kind</code> is <code>paper</code>, <code>concept</code>, or <code>challenge</code>. For papers <code>status</code> is the reading status; for challenges it is the lifecycle status; stub concepts have <code>stub</code>. <code>json</code> is the record's frontmatter plus <code>path</code> (and, for papers, <code>venue_id</code>).</td>
+</tr>
+<tr>
+<td><code>edges</code></td>
+<td><code>src, dst, relation, source_paper, evidence, location</code></td>
+<td>Every typed edge. <code>source_paper</code> is the paper whose record states the edge, or <code>''</code> for registry edges (<code>parent-of</code>, <code>related-to</code>, <code>about</code>, <code>redirects-to</code>).</td>
+</tr>
+<tr>
+<td><code>claims</code></td>
+<td><code>id, paper_id, kind, text, strength, evidence, location, superseded</code></td>
+<td>One row per claim, including superseded ones (<code>superseded = 1</code>).</td>
+</tr>
+<tr>
+<td><code>authors</code>, <code>paper_authors</code></td>
+<td><code>id, name</code>; <code>paper_id, author_id, position</code></td>
+<td>Author ids are slugs of the name as printed.</td>
+</tr>
+<tr>
+<td><code>venues</code></td>
+<td><code>id, name</code></td>
+<td>Joined through <code>json_extract(nodes.json, '$.venue_id')</code>.</td>
+</tr>
+<tr>
+<td><code>external_refs</code></td>
+<td><code>paper_id, ref_doi, ref_arxiv, ref_title, ref_year, relation, evidence, resolved_paper_id</code></td>
+<td>Cached reference lists (<code>relation = 'cites'</code>) and typed mentions of papers not in the knowledge base.</td>
+</tr>
+<tr>
+<td><code>chunks</code></td>
+<td><code>id, paper_id, section, text</code></td>
+<td>Acquired full text cut at section headings, about 2,000 characters each.</td>
+</tr>
+<tr>
+<td><code>nodes_fts</code></td>
+<td><code>id, kind, label, aliases, summary, claims, notes, discussion</code></td>
+<td>FTS5 over records; <code>kind</code> also covers <code>claim</code>.</td>
+</tr>
+<tr>
+<td><code>chunks_fts</code></td>
+<td><code>text, section, paper_id</code></td>
+<td>FTS5 over <code>chunks</code>, when <code>index.fulltext = true</code>.</td>
+</tr>
+<tr>
+<td><code>meta</code></td>
+<td><code>key, value</code></td>
+<td><code>schema_version</code>, <code>files_hash</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Edge relations by pair:</p>
+<ul>
+<li>paper to concept: <code>introduces</code>, <code>evaluates</code>, <code>applies</code>, <code>critiques</code>, <code>assumes</code>, <code>surveys</code></li>
+<li>paper to challenge: <code>raises</code>, <code>addresses</code>, <code>partially-addresses</code>, <code>reframes</code>, <code>evidences</code></li>
+<li>paper to paper: <code>cites</code>, <code>builds-on</code>, <code>contradicts</code>, <code>replicates</code>, <code>extends</code>, <code>compares-against</code></li>
+<li>claim to claim: <code>supports</code>, <code>contradicts</code>, <code>refines</code></li>
+<li>concept to concept: <code>parent-of</code> (parent to child), <code>related-to</code></li>
+<li>challenge to concept: <code>about</code></li>
+</ul>
+<p>Replace the slugs and ids below with your own.</p>
+<h2 id="1-all-descendants-of-a-concept-with-paper-counts">1. All descendants of a concept, with paper counts<a class="anchor" href="#1-all-descendants-of-a-concept-with-paper-counts" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">WITH RECURSIVE sub(slug, depth) AS (
+  SELECT 'human-ai-interaction', 0
+  UNION
+  SELECT e.dst, sub.depth + 1 FROM edges e JOIN sub ON e.src = sub.slug WHERE e.relation = 'parent-of'
+)
+SELECT sub.slug, sub.depth, n.label, json_extract(n.json, '$.paper_count') AS papers
+FROM sub JOIN nodes n ON n.id = sub.slug
+ORDER BY sub.depth, papers DESC
+</code></pre>
+<h2 id="2-challenges-raised-in-the-last-year-with-no-addressing-paper">2. Challenges raised in the last year with no addressing paper<a class="anchor" href="#2-challenges-raised-in-the-last-year-with-no-addressing-paper" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT id, label, json_extract(json, '$.raised_by_count') AS raised, json_extract(json, '$.first_raised') AS first_raised
+FROM nodes
+WHERE kind = 'challenge' AND status = 'open'
+  AND json_extract(json, '$.first_raised') &gt;= date('now', '-1 year')
+ORDER BY raised DESC
+</code></pre>
+<h2 id="3-papers-two-hops-from-a-given-paper-through-builds-on">3. Papers two hops from a given paper through builds-on<a class="anchor" href="#3-papers-two-hops-from-a-given-paper-through-builds-on" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT DISTINCT e2.dst AS paper, n.label AS title
+FROM edges e1
+JOIN edges e2 ON e2.src = e1.dst AND e2.relation = 'builds-on'
+JOIN nodes n ON n.id = e2.dst
+WHERE e1.src = 'grace2026firstreader-abcdef' AND e1.relation = 'builds-on'
+</code></pre>
+<h2 id="4-authors-with-the-most-contradicts-edges-among-their-papers">4. Authors with the most contradicts edges among their papers<a class="anchor" href="#4-authors-with-the-most-contradicts-edges-among-their-papers" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT a.name, COUNT(*) AS contradictions
+FROM edges e
+JOIN paper_authors pa ON pa.paper_id = e.source_paper
+JOIN authors a ON a.id = pa.author_id
+WHERE e.relation = 'contradicts'
+GROUP BY a.id
+ORDER BY contradictions DESC
+LIMIT 20
+</code></pre>
+<h2 id="5-claim-level-contradictions-with-both-claims-text">5. Claim-level contradictions, with both claims' text<a class="anchor" href="#5-claim-level-contradictions-with-both-claims-text" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT e.src, c1.text AS claim, e.dst, c2.text AS contradicted_claim, e.evidence AS rationale
+FROM edges e
+JOIN claims c1 ON c1.id = e.src
+JOIN claims c2 ON c2.id = e.dst
+WHERE e.relation = 'contradicts'
+</code></pre>
+<h2 id="6-unread-papers-cited-by-the-most-read-papers">6. Unread papers cited by the most read papers<a class="anchor" href="#6-unread-papers-cited-by-the-most-read-papers" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT n.id, n.label, COUNT(DISTINCT e.src) AS read_citers
+FROM nodes n
+JOIN edges e ON e.dst = n.id AND e.relation = 'cites'
+JOIN nodes r ON r.id = e.src AND r.status = 'read'
+WHERE n.kind = 'paper' AND n.status = 'unread'
+GROUP BY n.id
+ORDER BY read_citers DESC
+</code></pre>
+<h2 id="7-reported-statistics-about-a-concept-and-its-sub-concepts">7. Reported statistics about a concept and its sub-concepts<a class="anchor" href="#7-reported-statistics-about-a-concept-and-its-sub-concepts" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">WITH RECURSIVE sub(slug) AS (
+  SELECT 'trust-calibration' UNION SELECT e.dst FROM edges e JOIN sub ON e.src = sub.slug WHERE e.relation = 'parent-of'
+)
+SELECT DISTINCT c.id, c.text, c.evidence, c.location
+FROM claims c
+JOIN edges e ON e.src = c.paper_id AND e.dst IN (SELECT slug FROM sub)
+WHERE c.strength = 'reported-statistic' AND c.superseded = 0
+</code></pre>
+<h2 id="8-venues-publishing-most-on-a-concept-subtree">8. Venues publishing most on a concept subtree<a class="anchor" href="#8-venues-publishing-most-on-a-concept-subtree" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">WITH RECURSIVE sub(slug) AS (
+  SELECT 'human-ai-interaction' UNION SELECT e.dst FROM edges e JOIN sub ON e.src = sub.slug WHERE e.relation = 'parent-of'
+)
+SELECT v.name, COUNT(DISTINCT p.id) AS papers
+FROM nodes p
+JOIN edges e ON e.src = p.id AND e.dst IN (SELECT slug FROM sub)
+JOIN venues v ON v.id = json_extract(p.json, '$.venue_id')
+WHERE p.kind = 'paper'
+GROUP BY v.id
+ORDER BY papers DESC
+</code></pre>
+<h2 id="9-challenges-whose-addressing-papers-have-contradicted-claims">9. Challenges whose addressing papers have contradicted claims<a class="anchor" href="#9-challenges-whose-addressing-papers-have-contradicted-claims" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT DISTINCT ch.id AS challenge, e.src AS addressing_paper, cc.src AS contradicting_claim, cc.dst AS contradicted_claim
+FROM nodes ch
+JOIN edges e ON e.dst = ch.id AND e.relation IN ('addresses', 'partially-addresses')
+JOIN claims c ON c.paper_id = e.src
+JOIN edges cc ON cc.relation = 'contradicts' AND (cc.dst = c.id OR cc.src = c.id)
+WHERE ch.kind = 'challenge'
+</code></pre>
+<h2 id="10-the-paper-where-someone-measured-x-with-the-section">10. The paper where someone measured X, with the section<a class="anchor" href="#10-the-paper-where-someone-measured-x-with-the-section" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT c.paper_id, n.label, c.section, snippet(chunks_fts, 0, '[', ']', ' ... ', 16) AS snippet
+FROM chunks_fts
+JOIN chunks c ON c.id = chunks_fts.rowid
+JOIN nodes n ON n.id = c.paper_id
+WHERE chunks_fts MATCH '&quot;professional testers&quot;'
+ORDER BY bm25(chunks_fts)
+LIMIT 10
+</code></pre>
+<h2 id="11-papers-per-year-for-a-concept-as-a-trend">11. Papers per year for a concept, as a trend<a class="anchor" href="#11-papers-per-year-for-a-concept-as-a-trend" title="Permanent link">#</a></h2>
+<pre><code class="language-sql">SELECT n.year, COUNT(*) AS papers
+FROM edges e JOIN nodes n ON n.id = e.src
+WHERE e.dst = 'trust-calibration' AND n.kind = 'paper'
+GROUP BY n.year
+ORDER BY n.year
+</code></pre>
+<h2 id="querying-upstreams">Querying upstreams<a class="anchor" href="#querying-upstreams" title="Permanent link">#</a></h2>
+<p>When the knowledge base subscribes to upstreams (the documentation page "Subscribing to shared knowledge bases"),
+<code>sql</code> attaches each pulled mirror's index read-only under the schema name
+<code>up_&lt;name&gt;</code> (hyphens in the name become underscores), and your own index is
+<code>main</code>. A mirror has the same tables as your index, without <code>chunks</code> and
+<code>chunks_fts</code> (mirrors hold records, not full text) and with no reading status:
+<code>nodes.status</code> is empty for every paper in a mirror, because reading state is
+yours and lives in your overlay. The result carries <code>attached</code>, the schemas
+that were attached. Pass <code>layer</code> (the tool argument or <code>--layer</code>) to attach only
+some, and <code>local</code> to attach none. The read-only guard covers the attached
+databases: statements other than <code>SELECT</code> and <code>WITH ... SELECT</code>, and <code>ATTACH</code>
+and <code>PRAGMA</code>, are refused.</p>
+<h3 id="12-papers-per-layer">12. Papers per layer<a class="anchor" href="#12-papers-per-layer" title="Permanent link">#</a></h3>
+<pre><code class="language-sql">SELECT 'local' AS layer, count(*) AS papers FROM main.nodes WHERE kind = 'paper'
+UNION ALL SELECT 'hax', count(*) FROM up_hax.nodes WHERE kind = 'paper'
+UNION ALL SELECT 'research-commons', count(*) FROM up_research_commons.nodes WHERE kind = 'paper'
+</code></pre>
+<h3 id="13-papers-an-upstream-has-that-you-do-not">13. Papers an upstream has that you do not<a class="anchor" href="#13-papers-an-upstream-has-that-you-do-not" title="Permanent link">#</a></h3>
+<p>Two records are the same work when they share a DOI or an arXiv id; paper ids
+differ between a preprint and its journal version.</p>
+<pre><code class="language-sql">SELECT h.id, h.label, h.year
+FROM up_hax.nodes h
+WHERE h.kind = 'paper'
+  AND NOT EXISTS (
+    SELECT 1 FROM main.nodes l
+    WHERE l.kind = 'paper' AND (
+      (json_extract(l.json, '$.source_ids.doi') IS NOT NULL
+        AND lower(json_extract(l.json, '$.source_ids.doi')) = lower(json_extract(h.json, '$.source_ids.doi')))
+      OR (json_extract(l.json, '$.source_ids.arxiv') IS NOT NULL
+        AND json_extract(l.json, '$.source_ids.arxiv') = json_extract(h.json, '$.source_ids.arxiv'))))
+ORDER BY h.year DESC
+</code></pre>
+<h3 id="14-the-same-paper-in-your-index-and-an-upstreams">14. The same paper in your index and an upstream's<a class="anchor" href="#14-the-same-paper-in-your-index-and-an-upstreams" title="Permanent link">#</a></h3>
+<pre><code class="language-sql">SELECT l.id AS mine, h.id AS upstream, l.label
+FROM main.nodes l
+JOIN up_hax.nodes h
+  ON json_extract(l.json, '$.source_ids.arxiv') = json_extract(h.json, '$.source_ids.arxiv')
+WHERE l.kind = 'paper' AND h.kind = 'paper'
+</code></pre>
+<h3 id="15-concepts-both-knowledge-bases-have-with-their-paper-counts">15. Concepts both knowledge bases have, with their paper counts<a class="anchor" href="#15-concepts-both-knowledge-bases-have-with-their-paper-counts" title="Permanent link">#</a></h3>
+<pre><code class="language-sql">SELECT m.id AS slug, json_extract(m.json, '$.paper_count') AS mine, json_extract(u.json, '$.paper_count') AS hax
+FROM main.nodes m JOIN up_hax.nodes u ON u.id = m.id
+WHERE m.kind = 'concept' AND u.kind = 'concept' AND m.status IS NOT 'stub'
+</code></pre>
+<h3 id="16-full-text-search-over-an-upstreams-records">16. Full-text search over an upstream's records<a class="anchor" href="#16-full-text-search-over-an-upstreams-records" title="Permanent link">#</a></h3>
+<p>Name the attached table in <code>FROM</code> and use its bare name in <code>MATCH</code>:</p>
+<pre><code class="language-sql">SELECT id, kind, label FROM up_hax.nodes_fts WHERE nodes_fts MATCH 'rationale' LIMIT 10
+</code></pre>
+<h3 id="17-claims-across-every-layer-that-mention-a-phrase">17. Claims across every layer that mention a phrase<a class="anchor" href="#17-claims-across-every-layer-that-mention-a-phrase" title="Permanent link">#</a></h3>
+<pre><code class="language-sql">SELECT 'local' AS layer, id, text FROM main.claims WHERE text LIKE '%acceptance%'
+UNION ALL SELECT 'hax', id, text FROM up_hax.claims WHERE text LIKE '%acceptance%'
+</code></pre>
+<p>For anything SQL does not express comfortably, export the whole graph and
+load it into a graph library:</p>
+<pre><code class="language-sh">acadus-kb graph export --format json --out graph.json   # or --format graphml
+</code></pre>
+<pre><code class="language-python">import json, networkx as nx
+g = nx.MultiDiGraph()
+data = json.load(open(&quot;graph.json&quot;))
+g.add_nodes_from((n[&quot;id&quot;], n) for n in data[&quot;nodes&quot;])
+g.add_edges_from((e[&quot;src&quot;], e[&quot;dst&quot;], e[&quot;relation&quot;], e) for e in data[&quot;edges&quot;])
+</code></pre>
+    
+  </article>
+  <nav class="pager"><a href="teams.html"><span>previous</span>Teams</a><a href="troubleshooting.html" style="text-align:right"><span>next</span>Troubleshooting</a></nav>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html" aria-current="page"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Commands</b><span>docs/cli.md</span></div>
+    <h1 id="commands">Commands<a class="anchor" href="#commands" title="Permanent link">#</a></h1>
+<p>Every command finds its knowledge base by walking up from the current
+directory to the nearest <code>acadus-kb.toml</code>; <code>--kb PATH</code> or the
+<code>ACADUS_KB_ROOT</code> environment variable overrides that. Every command prints
+one machine-readable JSON line as the last line of its output, so scripts
+and agents can drive it; <code>-q</code> prints only that line. <code>--version</code> prints the installed version. The
+exit code is 0 on success and 1 otherwise.</p>
+<h2 id="setting-up">Setting up<a class="anchor" href="#setting-up" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>init [PATH] [--name NAME] [--no-git] [--kind personal|shared] [--provider KIND]</code></td>
+<td>Writes <code>acadus-kb.toml</code>, the folders, the prompts and schemas, and a git repository with a first commit. <code>--kind shared</code> sets <code>kb.kind = "shared"</code> and adds <code>overlay/</code> to <code>.gitignore</code>. <code>--provider</code> writes <code>provider.kind</code> (<code>claude-cli</code> by default, or <code>codex-cli</code>, <code>anthropic-sdk</code>, <code>openai-compatible</code>); <code>codex-cli</code> also writes the Codex models</td>
+</tr>
+<tr>
+<td><code>doctor [--smoke]</code></td>
+<td>Reports the provider kind and checks what it needs: for <code>claude-cli</code>, the <code>claude</code> binary and version, authentication, and context isolation; for <code>openai-compatible</code>, that <code>provider.base_url</code> answers and the API key variable is set (the key is never printed); for <code>anthropic-sdk</code>, the package, the key variable (<code>ANTHROPIC_API_KEY</code>, or <code>provider.api_key_env</code>), and, when <code>provider.base_url</code> or <code>provider.base_url_env</code> is set, that the URL answers. A base URL is shown as scheme, host, and port only, because gateway URLs can hold a secret. It also reports which Ask engine will run, and checks Python dependencies, git, Zotero, the contact email, and warns about models missing from <code>[pricing]</code>. It does not report the Claude CLI as missing when the provider does not use it. <code>--smoke</code> makes real, cheap calls: for <code>claude-cli</code>, four that confirm structured output, isolation, large stdin, and cost reporting; for the other providers, one structured call, which runs the structured-output ladder from the top and records the mode that worked</td>
+</tr>
+<tr>
+<td><code>id [--create | --reset]</code></td>
+<td>Prints this knowledge base's id (<code>[kb] id</code>, <code>kb-</code> and 26 characters), or <code>{"status": "success", "id": null}</code> with a hint when it has none. <code>--create</code> writes one to <code>acadus-kb.toml</code> when there is none and changes nothing else in the file; <code>--reset</code> writes a new one, for a copy of a knowledge base that became its own (the result has the <code>previous</code> id). A malformed id is reported and never replaced by <code>--create</code>. When the knowledge base is a git repository and <code>acadus-kb.toml</code> has no other uncommitted change, the write is committed on its own ("Give this knowledge base a stable id"); otherwise the output says the file must be committed so that mirrors, the org server, and clones see the id. <code>init</code> writes no id, and neither does any core command; <code>extensions enable ideation</code> does. See <a href="configuration.html#knowledge-base">configuration.md</a></td>
+</tr>
+<tr>
+<td><code>extensions [list|enable NAME|disable NAME]</code></td>
+<td><code>list</code> (the default) shows the installed <a href="architecture.html#extensions">extensions</a> with their version, the acadus-kb versions they support, whether they fit this one, and whether this knowledge base enables them, then any listed names that are not usable and any extension that failed to load. <code>enable NAME</code> adds the name to <code>[extensions] enabled</code> in <code>acadus-kb.toml</code> (comments and other lines stay as they are), copies the extension's schemas to <code>schema/NAME/</code> and its prompts to <code>prompts/NAME/</code>, runs the extension's own setup (ideation adds <code>transcripts/</code> to <code>.gitignore</code> and writes a knowledge base id), and rebuilds the index. <code>disable NAME</code> removes the name and rebuilds the index without the extension's rows; its record folders and schema copies stay on disk, and the result warns about open proposals of the extension's kinds. Each installed extension that has commands also adds a command named after it (<code>acadus-kb NAME ...</code>); it fails in a knowledge base that does not enable it</td>
+</tr>
+<tr>
+<td><code>update-assets [--force]</code></td>
+<td>Copies the packaged prompts and schemas, and those of each enabled extension, into the knowledge base. Without <code>--force</code> only missing files are written; with it, local edits are overwritten and every card whose prompt changed becomes stale</td>
+</tr>
+</tbody>
+</table>
+<h2 id="adding-and-syncing">Adding and syncing<a class="anchor" href="#adding-and-syncing" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add ITEM... [--status S] [--user EMAIL] [--on-duplicate ask|skip|attach|add] [--plan] [--budget-usd X] [--offline]</code></td>
+<td>Intake for PDFs, DOIs, arXiv ids, URLs, <code>.bib</code> files, directories, or a <code>.txt</code> list of ids, then the pipeline for those items. In a shared knowledge base <code>--status</code> and a <code>.bib</code> reading status go to the overlay of <code>--user</code>. An item that likely duplicates a paper stops the command (in a terminal it asks) until <code>--on-duplicate</code> says what to do. <code>--plan</code> runs the duplicate check, then prints how many papers would be added, the estimated cost, and the paper cache's near hits for them (the same fields as <code>sync --plan</code>), and stops</td>
+</tr>
+<tr>
+<td><code>sync [--plan] [--budget-usd X] [--stale-limit N] [--retry-failed] [--offline] [--pr] [--user EMAIL]</code></td>
+<td>Every stage over whatever is new or stale. <code>--plan</code> prints what would run and its estimated cost, then stops, and lists cards made with another model than <code>provider.model_card</code> (<code>cards_older_model</code> in the JSON: a count and the models) and any models missing from <code>[pricing]</code> (<code>unpriced_models</code>). With a paper cache configured it also reports <code>cards_reused</code>, <code>cards_deferred</code>, <code>near_hits</code> (each with the relation, the arXiv versions, the text similarity, the quote survival, and the title and year differences), <code>estimated_saving_usd</code>, and <code>deferred_cost_usd</code>; survival and similarity need the paper's text and read <code>after acquire</code> for a paper whose text is not cached yet (see <a href="paper-cache.html#plans">paper-cache.md</a>). A sync prints the papers it deferred to a <code>reuse-card</code> proposal and how much the cache saved <code>--retry-failed</code> runs the text ladder again for every paper without full text. <code>--pr</code> pushes a branch and opens a pull request. <code>--user</code> matters only in a shared knowledge base, where it receives the reading statuses that sources set on the papers the run creates (otherwise they are dropped and the summary says so)</td>
+</tr>
+<tr>
+<td><code>heal ID [--retry | --pdf FILE | --text FILE | --doi D | --arxiv A | --url U] [--budget-usd X] [--offline]</code></td>
+<td>Gives a paper without full text a new source, then runs the pipeline for that paper alone. A source that already belongs to another paper stops the heal and files a dedupe proposal. <code>heal --list</code> shows the papers that need it; <code>--text -</code> reads stdin</td>
+</tr>
+<tr>
+<td><code>promote [--kind concept|challenge --key KEY]... [--budget-usd X]</code></td>
+<td>Completes the candidates at the promotion threshold that lack a definition, a parent, or a scope, then promotes them. With <code>--key</code>, completes those candidates even if they were tried before</td>
+</tr>
+<tr>
+<td><code>dedupe [--dry-run] [--include-possible]</code></td>
+<td>Scans the library for duplicate papers and files <code>dedupe-papers</code> proposals for the same and likely ones</td>
+</tr>
+<tr>
+<td><code>ledger [--by kb|model|day] [--server [--by kb|user|day|producer] [--hosted SLUG] [--days N]]</code></td>
+<td>What cards cost this knowledge base and what the paper cache saved: cards paid and their cost, other model cost, cards reused and kept after a text change, and the saving, summed from the run logs and the card stage records. With <code>--server</code>, the org server's ledger instead (needs <code>cache.url</code> and the token in <code>cache.token_env</code>): your own rows, the rows of the hosted KBs you maintain, or everything for an admin, grouped by KB, person, day, or card producer, for one hosted KB with <code>--hosted</code> and for the last N days with <code>--days</code>. See <a href="paper-cache.html#the-ledger">paper-cache.md</a></td>
+</tr>
+<tr>
+<td><code>recard (--older-than-model | --only ID... | --all) [--plan] [--budget-usd X] [--offline]</code></td>
+<td>Runs the card stage again for papers whose cards are current. A model change does not make cards stale, so this is how a knowledge base moves to a new model. <code>--older-than-model</code> selects cards whose recorded model differs from <code>provider.model_card</code> (a card from before models were recorded is matched by its old version hash; one whose model cannot be told is left out). <code>--only</code> takes paper ids. <code>--all</code> selects every card. Without one of the three the command refuses. <code>--only</code> combined with <code>--older-than-model</code> is their intersection. <code>human_reviewed</code> papers are skipped and listed. <code>--plan</code> prints the number of cards and the estimated cost (the same estimate as <code>sync --plan</code>, restricted to the selected papers) and stops. <code>--budget-usd</code> stops starting calls once that much is spent; <code>--offline</code> skips network lookups. The re-cards go through the same evidence check, resolve, link, and synthesis stages as a sync</td>
+</tr>
+<tr>
+<td><code>mark ID unread|skimmed|reading|read [--priority N] [--layer UPSTREAM] [--user EMAIL]</code></td>
+<td>Sets a paper's reading status, the one field you write. In a shared knowledge base the status is kept per person in the overlay and <code>--user</code> (or <code>ACADUS_USER</code>) is required; without it the command fails and says why. With upstreams, the paper may be one of an upstream's: without <code>--layer</code> the command marks this knowledge base's paper of that id, else the first upstream that has it, and <code>--layer</code> names the upstream. The state goes to your overlay (<code>overlay/reading.json</code> in a personal knowledge base), never to the mirror</td>
+</tr>
+<tr>
+<td><code>focus show|set SLUG...|clear [--user EMAIL]</code></td>
+<td>The concepts the reading queue favours (their sub-concepts count too). In a personal knowledge base this edits <code>[focus] concepts</code> in <code>acadus-kb.toml</code>; in a shared one it changes <code>--user</code>'s own list in the overlay and needs a user. <code>set</code> accepts only concepts in the registry</td>
+</tr>
+<tr>
+<td><code>kind show</code></td>
+<td>Prints the knowledge base's kind, <code>personal</code> or <code>shared</code></td>
+</tr>
+<tr>
+<td><code>kind set shared --owner EMAIL [--keep-notes-as-team-notes]</code></td>
+<td>Converts a personal knowledge base to a shared one: each paper's <code>reading</code> block and <code>## Notes</code>, and <code>[focus] concepts</code>, move into the overlay of the owner (<code>overlay/personal.sqlite</code>), each record keeps an <code>added_at</code> date, and the change is committed with <code>overlay/</code> added to <code>.gitignore</code> and untracked (<code>validate</code> compares <code>human_reviewed</code> records with git HEAD, so the commit is part of the conversion). <code>--keep-notes-as-team-notes</code> leaves the notes in the records. Refuses on a dirty git working tree</td>
+</tr>
+<tr>
+<td><code>kind set personal --from-user EMAIL</code></td>
+<td>The reverse: one user's overlay becomes the reading blocks and notes in the records, byte for byte as they were, and the <code>.gitignore</code> line is removed unless other users' rows remain. Refuses on a dirty git working tree and when the overlay has nothing for that user. Other users' rows stay in the overlay and are listed in the result</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reading">Reading<a class="anchor" href="#reading" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search QUERY [--kind K] [--limit N] [--raw] [--layer LAYER]</code></td>
+<td>FTS5 over records and full text, with registry aliases expanded. <code>--raw</code> passes the query to FTS5 unchanged. With upstreams, <code>--layer</code> is <code>local</code>, an upstream's name, a comma list, or <code>all</code> (the default), each row has a <code>layer</code>, and a paper in several layers appears once with <code>also_in</code></td>
+</tr>
+<tr>
+<td><code>get ID [--format json|md] [--layer LAYER] [--user EMAIL]</code></td>
+<td>A paper, concept, challenge, or claim. In a shared knowledge base <code>--user</code> adds that person's <code>reading</code> block to a paper's frontmatter and their notes as <code>personal_notes</code>; <code>sections.Notes</code> is the team's</td>
+</tr>
+<tr>
+<td><code>graph ID [--relation R] [--direction in|out|both] [--depth N] [--format table|json|graphml] [--out FILE] [--layer LAYER]</code></td>
+<td>Typed traversal with the evidence on each hop. <code>graph export</code> writes the whole graph</td>
+</tr>
+<tr>
+<td><code>challenges [--status S] [--about SLUG] [--layer LAYER]</code></td>
+<td>Challenges with their counts and the paper that last moved each</td>
+</tr>
+<tr>
+<td><code>contradictions [--about SLUG] [--layer LAYER]</code></td>
+<td>Claim pairs joined by a contradicts edge, with both quotes</td>
+</tr>
+<tr>
+<td><code>queue [--n N] [--layer LAYER] [--user EMAIL]</code></td>
+<td>The reading queue, with each paper's score and the reason for it. With upstreams it ranks the unread papers of every selected layer, leaves out a paper you have started in any layer, and lists a paper that is in two layers once. In a shared knowledge base it ranks for <code>--user</code>: that person's read papers, priorities, and focus concepts</td>
+</tr>
+<tr>
+<td><code>sql "SELECT ..." [--limit N] [--layer LAYER]</code></td>
+<td>Read-only, row-capped SQL against the index; see <a href="queries.html">queries.md</a>. With upstreams, each pulled mirror is attached read-only as <code>up_&lt;name&gt;</code> (<code>--layer</code> chooses which) and the result lists <code>attached</code></td>
+</tr>
+<tr>
+<td><code>ask "QUESTION" [--about ID] [--json] [--layer LAYER] [--user EMAIL]</code></td>
+<td>Answers a question from the knowledge base with the engine the web page uses (<code>web.ask_engine</code>; see <a href="web-ui.html#ask">web-ui.md</a>). The tool calls print to stderr as they run (<code>tool: search(query="...")</code>, then the result summary and its time), followed by the answer and a line with the engine, model, turns, tool calls, and cost. <code>--about</code> focuses the question on a paper, concept, or challenge id. <code>--json</code> prints only the JSON result: <code>answer</code>, <code>tools</code> (name, input, summary, and milliseconds of each call), <code>engine</code>, <code>model</code>, <code>turns</code>, <code>cost_usd</code>, and <code>duration_ms</code>. A run that stops at a cap (<code>web.ask_max_turns</code>, <code>web.ask_budget_usd</code>, <code>web.ask_timeout_s</code>) prints the partial answer, has status <code>partial</code> with the reason, and exits 1. A configuration the engine cannot run (the harness with the <code>claude-cli</code> or <code>codex-cli</code> provider, a model missing from <code>[pricing]</code>, a missing key) exits 1 with the reason. In a shared knowledge base <code>--user</code> selects whose reading state the tools show. It costs what the model calls cost, capped by <code>web.ask_budget_usd</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="upstreams">Upstreams<a class="anchor" href="#upstreams" title="Permanent link">#</a></h2>
+<p>Subscriptions to other knowledge bases; see <a href="federation.html">federation.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pull [NAME] [--force] [--offline]</code></td>
+<td>Fetches the snapshot of each upstream, or of <code>NAME</code>, into <code>.acadus-kb/upstreams/&lt;name&gt;/</code>, builds its index, and records the ETag, the time, and the upstream's HEAD. An unchanged upstream (<code>304</code>) transfers nothing; a refused token or an unreadable knowledge base marks the mirror stale and leaves it readable; a failed or interrupted pull leaves the previous mirror in use. With no name it also removes the mirrors of upstreams no longer configured. <code>--force</code> downloads again. The pull itself makes no model call; for an upstream it fetched, the command then updates your <a href="vocabulary.html#when-the-upstream-changes">vocabulary mappings</a> (free) and, with <code>mappings.auto</code>, suggests new ones within <code>mappings.auto_budget_usd</code>, and the result's <code>mappings</code> key says what happened. Before that, for each concept or challenge you <a href="teams.html#contributing-and-reviewing-in-detail">contributed</a> that the upstream accepted, it writes the <code>exactMatch</code> to the new entry (<code>contributions</code> key). The result lists each upstream's <code>status</code>: <code>pulled</code>, <code>unchanged</code>, <code>stale</code>, <code>failed</code>, <code>offline</code>, or <code>hosted</code>, and the command exits 1 unless every one is <code>pulled</code>, <code>unchanged</code>, or <code>hosted</code></td>
+</tr>
+<tr>
+<td><code>upstreams</code></td>
+<td>Lists the configured upstreams with whether each is pulled, when, and its HEAD, and marks a stale one. An upstream whose config has a <code>[kb] id</code> also shows it (the <code>id</code> key of its row, and a line <code>NAME is kb-...</code>); one without an id is listed as before</td>
+</tr>
+<tr>
+<td><code>copy UPSTREAM:ID [--pdf FILE] [--plan] [--budget-usd X] [--offline] [--user EMAIL]</code></td>
+<td>Imports an upstream's paper into this knowledge base, taking its card from the mirror. The text is fetched here the usual way, or read from <code>--pdf</code>. With a matching text, or another version whose quotes survive, the card costs no model call; otherwise a <code>reuse-card</code> proposal waits, and a paper whose upstream card was made with another prompt is carded here. <code>--plan</code> says which of these applies and what a fresh card would cost, and writes nothing. A paper you already hold, by DOI or arXiv id, is reported and left alone. <code>UPSTREAM:</code> may be left out when only one upstream has the id</td>
+</tr>
+<tr>
+<td><code>contribute paper ID --to UPSTREAM [--team-notes] [--pdf FILE] [--plan] [--user EMAIL]</code></td>
+<td>Sends one of your papers to an upstream, where it waits as a <code>contribute-paper</code> proposal for a maintainer (<a href="teams.html#contributing-and-reviewing-in-detail">teams.md</a>). It carries the paper's ids and metadata and its card, never your reading state, notes, tags, Zotero key, or file hash; with <code>--team-notes</code> your notes go as team notes, and with <code>--pdf</code> your copy of the PDF. When a paper cache is configured the card is published to it first. To a <code>url</code> upstream it goes over HTTP with the upstream's token, and the server files it as the token's account; to a <code>path</code> upstream it is filed into that folder under its lock as <code>--user</code>, <code>ACADUS_USER</code>, or the git email. <code>--plan</code> prints the payload exactly as it would be sent (<code>plan.payload</code>), the team notes, the PDF, whether the upstream already has the paper (from the folder, or from the mirror of a <code>url</code> upstream), and what stays home, and sends nothing. The result has <code>state</code> (<code>open</code>, <code>queued</code> while a job holds the server's knowledge base, <code>rejected</code> for a rejected contribution sent again unchanged, <code>present</code> when the upstream has the paper with every id and nothing to add) and <code>proposal</code>; a second send of a paper still open is a no-op that names it. <code>--experiment</code> takes the bundle manifest of the experiment the runs belong to (<code>acadus-experiment-bundle/1</code>, the <code>bundle.json</code> of <code>acadus-exp experiment export</code>): the result keeps the experiment id and its aggregate, every cited run must carry that experiment id, and the runs must be those the aggregate covers (see <a href="ideation.html#recording-an-experiment">Recording an experiment</a>). No model call</td>
+</tr>
+<tr>
+<td><code>contribute concept SLUG --to UPSTREAM [--plan] [--user EMAIL]</code>, <code>contribute challenge SLUG ...</code></td>
+<td>Sends a concept or challenge (label, aliases, definition, and its parents or scope concepts by label and by the upstream slug your <code>exactMatch</code> mappings give them) as a <code>contribute-concept</code> proposal. Refused when it is already mapped to the upstream. When the upstream accepts it, your next <code>pull</code> writes an <code>exactMatch</code> mapping to the new entry</td>
+</tr>
+<tr>
+<td><code>contributions [--to UPSTREAM] [--offline] [--user EMAIL]</code></td>
+<td>What you sent to each upstream and its status (<code>queued</code>, <code>open</code>, <code>approved</code>, <code>rejected</code>, <code>obsolete</code>, with the decision's note and what it became), asked of the server or read from the folder. An upstream that cannot be reached, or <code>--offline</code>, shows the last known status from <code>.acadus-kb/contributions.json</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="vocabulary-mappings">Vocabulary mappings<a class="anchor" href="#vocabulary-mappings" title="Permanent link">#</a></h2>
+<p>How your concepts and challenges relate to an upstream's; see
+<a href="vocabulary.html">vocabulary.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mappings suggest [UPSTREAM] [--plan] [--budget-usd X] [--again] [--user EMAIL]</code></td>
+<td>Writes an <code>exactMatch</code> for each of your entries whose label or alias equals, or is at least <code>resolve.fuzzy_accept</code> similar to, an upstream's (no model call), and sends the rest, in batches of up to 30 with their nearest eight upstream entries and the papers they share, to the <code>map</code> stage (a light call). Each match it returns becomes a <code>map-concept</code> proposal. <code>--plan</code> prints the counts and the estimated cost and writes nothing. <code>--budget-usd</code> stops before a call the rest of the budget cannot cover. <code>--again</code> asks about entries that were already asked with the same input. Runs after <code>pull</code> when <code>mappings.auto</code> is on</td>
+</tr>
+<tr>
+<td><code>mappings list [UPSTREAM] [--subject SLUG]</code></td>
+<td>Every mapping, with its predicate in plain words and a note when its target is gone from the mirror</td>
+</tr>
+<tr>
+<td><code>mappings export [UPSTREAM] [--sssom] [--out FILE]</code></td>
+<td>Writes the mappings as SSSOM TSV, one file per upstream (default <code>.acadus-kb/exports/&lt;kb&gt;-to-&lt;upstream&gt;.sssom.tsv</code>; <code>--out</code> takes one upstream). SSSOM is the only format</td>
+</tr>
+<tr>
+<td><code>mappings reconcile [UPSTREAM]</code></td>
+<td>After a pull: follows a mapping whose target was merged upstream, updates a renamed target's label, and files a <code>remap</code> proposal for a deleted one. No model call. <code>pull</code> runs it for every upstream it fetched</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ideation">Ideation<a class="anchor" href="#ideation" title="Permanent link">#</a></h2>
+<p>The <code>ideation</code> command exists once the <a href="ideation.html">ideation extension</a> is installed, and works in a knowledge base that enables it (<code>acadus-kb extensions enable ideation</code>). Every writing command takes the lock, goes through the validation gate, and leaves the git commit to you, as <code>proposals approve</code> does. <code>--user EMAIL</code> names who is acting; the default is <code>ACADUS_USER</code>, then the git <code>user.email</code> of the knowledge base's repository (never the placeholder <code>init</code> writes); with none of them the command refuses. A login name is never recorded. Four commands can call a model: <code>say</code>, <code>session recap</code>, <code>transcript extract</code>, and <code>transcript suggest-redactions --model</code>. Each takes <code>--plan</code>, which prints the estimate and calls nothing. No other <code>ideation</code> command calls a model.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ideation new --type TYPE --title TITLE --statement TEXT [--status STATUS] [--user EMAIL]</code></td>
+<td>Records a <code>question</code>, <code>idea</code>, <code>hypothesis</code>, <code>assumption</code>, or <code>decision</code> at version 1 with the status <code>draft</code> (or <code>--status</code>). Prints the new id, <code>idea-&lt;words of the title&gt;-&lt;six characters&gt;</code>. An idea with no grounding says "No grounding yet."</td>
+</tr>
+<tr>
+<td><code>ideation list [--type TYPE] [--status STATUS] [--author AUTHOR] [--about CONCEPT] [--stale] [--limit N] [--layer LAYER]</code></td>
+<td>The ideas, newest change first, with the number of accepted grounding entries. With upstreams the list reads every layer unless <code>--layer</code> names one, and each row has its <code>layer</code>. <code>--about</code> keeps ideas grounded as <code>about</code> that concept or one of its sub-concepts. <code>--stale</code> keeps ideas with an accepted entry whose target or quote has since gone, which reads the targets</td>
+</tr>
+<tr>
+<td><code>ideation show ID [--layer UPSTREAM]</code></td>
+<td><code>--layer</code> reads the idea from an upstream's mirror. The record, its earlier versions, its grounding with each target's label and layer (and <code>stale</code> with a reason where it applies), its links, and <code>grounded</code></td>
+</tr>
+<tr>
+<td><code>ideation edit ID [--statement TEXT] [--type TYPE] [--title TITLE] [--user EMAIL]</code></td>
+<td>Changes the statement, type, or title. A new statement or type moves the version up and keeps the old values in <code>versions</code>; a new title does not. The result says <code>version_moved</code></td>
+</tr>
+<tr>
+<td><code>ideation status ID STATUS [--user EMAIL]</code></td>
+<td>Sets the status: <code>draft</code>, <code>active</code>, <code>tested</code>, <code>revised</code>, or <code>abandoned</code></td>
+</tr>
+<tr>
+<td><code>ideation link ID TARGET [--relation RELATION] [--version N] [--layer UPSTREAM] [--remove] [--user EMAIL]</code></td>
+<td>Links an idea to another idea of this knowledge base with <code>refines</code>, <code>derived-from</code>, <code>supersedes</code>, <code>depends-on</code>, or <code>contributed-as</code>; <code>--version</code> names the version of the other idea, and <code>--layer</code> says it lives in one of your upstreams. <code>--remove</code> takes the link away (with <code>--relation</code>, only that one)</td>
+</tr>
+<tr>
+<td><code>ideation ground ID TARGET --relation RELATION --evidence QUOTE [--layer LAYER] [--location TEXT] [--target-kind concept|challenge] [--replace] [--user EMAIL]</code></td>
+<td>Adds accepted grounding: a claim id, paper id, concept slug, or challenge slug, with <code>supports</code>, <code>contests</code>, <code>extends</code>, or <code>about</code>. The quote (at least 4 words and 20 characters) must occur in a text the target's record holds, after the core's text normalization; there is no fuzzy match. <code>--layer</code> is <code>local</code> (the default) or an upstream's name; a layer that was never pulled keeps the entry with a warning. <code>--target-kind</code> is needed when the slug is both a concept and a challenge. The entry records <code>accepted_by</code> and <code>accepted_at</code>. An accepted entry for the same target and relation is changed only with <code>--replace</code></td>
+</tr>
+<tr>
+<td><code>ideation contribute ID --to UPSTREAM [--plan] [--user EMAIL]</code></td>
+<td>Sends an idea to an upstream for its maintainers to approve: the type, title, current and earlier statements, authors, and accepted grounding on the upstream's own records. <code>--plan</code> prints exactly what would be sent and what is left out, and sends nothing. See <a href="ideation.html#contributing-an-idea">Contributing an idea</a></td>
+</tr>
+<tr>
+<td><code>ideation check [ID]</code></td>
+<td>Re-checks every accepted grounding entry (of one idea, or all) against its target now, and lists those whose target is gone or whose quote no longer holds, and those whose layer cannot be read. Free, and changes nothing. Hand edits are a person's own decision; this shows what no longer holds</td>
+</tr>
+<tr>
+<td><code>ideation unground ID TARGET [--layer LAYER] [--relation RELATION] [--user EMAIL]</code></td>
+<td>Removes the grounding entries for a target</td>
+</tr>
+<tr>
+<td><code>ideation fork ID [--title TITLE] [--statement TEXT] [--type TYPE] [--user EMAIL]</code></td>
+<td>A new idea (defaults to the old title, statement, and type) with a <code>derived-from</code> link to the old one at its current version. It starts with no grounding</td>
+</tr>
+<tr>
+<td><code>ideation suggest --type TYPE --title TITLE --statement TEXT --rationale TEXT [--grounding JSON|@FILE|@-] [--session ID] [--turns N ...] [--user EMAIL]</code></td>
+<td>Files an <code>ideation-suggest</code> proposal, the command-line form of the tool <code>idea_suggest</code>, and creates no idea. <code>--grounding</code> is a JSON list of <code>{target, relation, evidence, layer?, location?, target_kind?}</code>. Prints the proposal id; the JSON has <code>proposal</code> and <code>filed</code></td>
+</tr>
+<tr>
+<td><code>ideation propose-edit IDEA --rationale TEXT [--title TITLE] [--statement TEXT] [--type TYPE] [--status STATUS] [--add-link IDEA:RELATION[:VERSION]] [--remove-link IDEA[:RELATION]] [--user EMAIL]</code></td>
+<td>Files an <code>ideation-edit</code> proposal against the idea's current version, like the tool <code>idea_edit</code>, and changes nothing. <code>--add-link</code> and <code>--remove-link</code> repeat</td>
+</tr>
+<tr>
+<td><code>ideation propose-ground IDEA TARGET --relation RELATION --evidence QUOTE --rationale TEXT [--layer LAYER] [--location TEXT] [--target-kind concept|challenge] [--user EMAIL]</code></td>
+<td>Files an <code>ideation-ground</code> proposal, like the tool <code>idea_ground</code>, and grounds nothing</td>
+</tr>
+<tr>
+<td><code>ideation suggestions</code></td>
+<td>The open <code>ideation-suggest</code>, <code>ideation-ground</code>, <code>ideation-status</code>, and <code>ideation-edit</code> proposals. An <code>ideation-contribute</code> proposal is decided with <code>proposals approve</code> or <code>proposals reject</code></td>
+</tr>
+<tr>
+<td><code>ideation accept ID [--label TITLE] [--statement TEXT] [--type TYPE] [--note TEXT] [--user EMAIL]</code></td>
+<td>Approves an ideation proposal (one of the four kinds <code>suggestions</code> lists). <code>--label</code>, <code>--statement</code>, and <code>--type</code> change a suggested idea before it is created; the edits are recorded in the decision as <code>applied.edits</code>. <code>acadus-kb proposals approve</code> does the same without edits</td>
+</tr>
+<tr>
+<td><code>ideation drop ID [--note TEXT] [--user EMAIL]</code></td>
+<td>Rejects an ideation proposal. The same suggestion is not filed again. <code>acadus-kb proposals reject</code> does the same</td>
+</tr>
+<tr>
+<td><code>ideation session new [--title TITLE] [--group] [--seed TEXT|@FILE|@-] [--seed-source REF] [--user EMAIL]</code></td>
+<td>Starts a conversation session (<code>--group</code>: a <a href="ideation.html#group-sessions">group session</a>, which needs a shared knowledge base), <code>sessions/session-&lt;date&gt;-&lt;six characters&gt;.md</code>, and prints its id. <code>--seed</code> gives it opening context that later turns show to the model, with no model call (at most <code>[ideation] max_seed_chars</code>, default 8000; no line starting with <code>##</code>); <code>--seed-source</code> records where it came from, such as a result id. See <a href="ideation.html#seeding-a-session">Seeding a session</a>. On a shared knowledge base it says the session is visible to every reader</td>
+</tr>
+<tr>
+<td><code>ideation session list [--limit N]</code></td>
+<td>The sessions, newest first, with their kind, status (<code>open</code> or <code>closed</code>), and turn and suggestion counts</td>
+</tr>
+<tr>
+<td><code>ideation session show ID [--user EMAIL]</code></td>
+<td>Who is speaking now, if anyone, the turns of a session (recaps marked), your own private notes on it in a shared knowledge base, and the status of each suggestion drawn from it: <code>open</code>, <code>accepted</code> (with the idea), or <code>dropped</code></td>
+</tr>
+<tr>
+<td><code>ideation session recap ID [--plan] [--user EMAIL]</code></td>
+<td>Writes a short "where we are" into the session as an assistant turn of kind <code>recap</code>, citing turns as <code>[[turn:N]]</code> (a citation of a turn that does not exist is removed). One model call, never automatic, held to <code>[ideation] recap_budget_usd</code>. <code>--plan</code> prints what would be read and the estimate and calls no model. A closed or empty session is refused</td>
+</tr>
+<tr>
+<td><code>ideation session close ID [--user EMAIL]</code> / <code>ideation session reopen ID</code></td>
+<td>Closes a session so it takes no new turns or recaps (its suggestions can still be decided), or reopens it. For a maintainer, the person who started the session, or whoever spoke first in it. Records <code>status: closed</code> in the session</td>
+</tr>
+<tr>
+<td><code>ideation result add --outcome OUTCOME --statement TEXT --run FILE [--run FILE ...] [--tests IDEA@N] [--experiment FILE] [--allow-failed-runs] [--user EMAIL]</code></td>
+<td>Records a result: what one or more runs showed about one version of an idea. Each <code>--run</code> is a run export (<code>acadus-run/1</code> or <code>acadus-run/2</code>, see <a href="ideation.html#the-run-export-format">The run export format</a>); <code>--tests</code> is <code>&lt;idea id&gt;@&lt;n&gt;</code> (or <code>acadus-kb:&lt;kb id&gt;/&lt;idea id&gt;@&lt;n&gt;</code>) and may be left out when the exports name exactly one idea version. An export that names another knowledge base's id is refused, naming both ids; one that names an idea version other than <code>--tests</code> is refused. The idea and version must exist. When the result earns one it files an <code>ideation-status</code> proposal (a draft or active idea to <code>tested</code>; a <code>contradicts</code> result on a <code>tested</code> idea to <code>revised</code>) and never sets the status. A run that exited nonzero, timed out, or was cancelled is refused unless <code>--allow-failed-runs</code>; it is then stored as failed and no proposal is filed. No model call</td>
+</tr>
+<tr>
+<td><code>ideation result list [--idea ID] [--limit N]</code></td>
+<td>The results, newest first, with the idea and version each tests, its outcome, its run count, and <code>orphaned</code> when that idea version is gone</td>
+</tr>
+<tr>
+<td><code>ideation result show ID</code></td>
+<td>A result with the idea it tests and, for each run, a note on whether it can be reproduced from its commit</td>
+</tr>
+<tr>
+<td><code>ideation authors map OLD NEW [--plan]</code></td>
+<td>Rewrites one recorded person id to another everywhere ideation names people, through the validation gate: idea authors, version authors, creators, filers, contributors, and accepters of grounding; session participants and speakers, a transcript's publisher (<code>consent.by</code>) and importer (<code>source.imported_by</code>, <code>source.mapped_by</code>); result authors and creators; the filer and the <code>decision.by</code> of every proposal; and the importer, redactors, and publisher in a pending transcript's private <code>review.json</code>. The full list is in <a href="ideation.html#from-a-folder-to-the-server">From a folder to the server</a>. <code>--plan</code> counts and writes nothing. For a folder knowledge base about to be hosted. See <a href="ideation.html#from-a-folder-to-the-server">From a folder to the server</a></td>
+</tr>
+<tr>
+<td><code>ideation trajectory IDEA</code></td>
+<td>The idea's versions, accepted grounding, sessions and turns, related ideas, the code built for it (<code>code</code> events), results with their runs and experiment, and decided status proposals as one time-ordered list of <code>{at, kind, ...}</code> events. Free and read-only. See <a href="ideation.html#the-trajectory">The trajectory</a></td>
+</tr>
+<tr>
+<td><code>ideation say SESSION TEXT [--plan] [--user EMAIL]</code></td>
+<td>Says something in a session (<code>TEXT</code> of <code>-</code> reads stdin). Stores your turn, prints the assistant's reply (with the tool calls it made on stderr), files the questions, ideas, hypotheses, assumptions, and decisions found in your turn as suggestions, and prints their proposal ids and what was dropped and why. Costs a reply call and an extraction call, together inside <code>[ideation] turn_budget_usd</code>. <code>--plan</code> prints the estimated cost and the fact pack size, calls no model, and stores nothing. See <a href="ideation.html#conversations">Ideation</a></td>
+</tr>
+<tr>
+<td><code>ideation transcript import FILE [--title TITLE] [--format vtt|srt|txt|json] [--user EMAIL]</code></td>
+<td>Reads a meeting transcript (WebVTT with <code>&lt;v Name&gt;</code> voice tags or <code>Name:</code> prefixes, SRT, plain text with <code>Name: text</code> lines, or a JSON list of <code>{speaker, text, start?, end?}</code>; the format comes from the file unless <code>--format</code> says) into <code>transcripts/&lt;id&gt;/</code> as <code>raw.&lt;ext&gt;</code> and <code>review.json</code>, and prints the id, the turn count, and the speaker labels found. Consecutive cues of one speaker merge into one turn, and a turn longer than <code>[ideation] transcript_max_turn_chars</code> is split. <code>--title</code> sets the title (default "Meeting on <date of import>", never the file name). The result has <code>notes</code> when times were left out (not a number of at least 0) or numeric speaker labels were read as text. The folder is private: git ignores it (the command adds the <code>.gitignore</code> line if it is missing) and nothing is published. A file over <code>[ideation] transcript_max_mb</code> or with more than <code>transcript_max_turns</code> turns is refused. No model call. See <a href="ideation.html#meeting-transcripts">Meeting transcripts</a></td>
+</tr>
+<tr>
+<td><code>ideation transcript list</code></td>
+<td>The unpublished transcripts with their <code>state</code> (<code>unmapped</code>, <code>ready</code>, or <code>published</code> when the raw folder was kept; <code>status</code> is the command's result), turn and label counts, and pending suggestions. Never any text</td>
+</tr>
+<tr>
+<td><code>ideation transcript show TRANSCRIPT [--limit N] [--user EMAIL]</code></td>
+<td>The turns with their labels and what each label maps to, the redactions applied as <code>[redacted]</code>, and the suggested redactions with their ids. <code>--limit</code> shows the first N turns</td>
+</tr>
+<tr>
+<td><code>ideation transcript map TRANSCRIPT LABEL EMAIL|NAME|external|unknown [--user EMAIL]</code></td>
+<td>Maps a speaker label to a person (an email, lower-cased, or a name you give), to <code>external</code> (published as <code>external-1</code>, <code>external-2</code>, in order of appearance), or to <code>unknown</code>. The suggested redactions are recomputed, since the names of external speakers are among them</td>
+</tr>
+<tr>
+<td><code>ideation transcript redact TRANSCRIPT (--turn N [--span START:END] | --accept SUGGESTION_ID | --ignore SUGGESTION_ID | --accept-all-like SUGGESTION_ID | --ignore-all-like SUGGESTION_ID | --drop-turn N | --undo ID) [--user EMAIL]</code></td>
+<td>One review step. <code>--turn</code> replaces a span (character offsets into the turn's text; all of it without <code>--span</code>; turn 0 is the title) with <code>[redacted]</code>; <code>--accept</code> turns a suggestion into a redaction; <code>--ignore</code> hides one; <code>--accept-all-like</code> and <code>--ignore-all-like</code> decide every pending suggestion with the same text and kind; <code>--drop-turn</code> removes a turn from the session that will be published; <code>--undo</code> takes back a redaction by its id (or the redactions an accepted suggestion made). Publishing needs every suggestion decided</td>
+</tr>
+<tr>
+<td><code>ideation transcript suggest-redactions TRANSCRIPT [--model] [--plan] [--budget-usd USD] [--user EMAIL]</code></td>
+<td>Lists the pending suggested redactions. With <code>--model</code> it asks the light model (<code>ideation.redact</code>) for more and only adds suggestions; it refuses unless <code>[ideation] transcript_redact_model = true</code>, since it sends the transcript to the model provider (with your accepted redactions applied and dropped turns left out). <code>--plan</code> prints the batches and the estimated cost and calls no model; <code>--budget-usd</code> defaults to <code>[ideation] transcript_budget_usd</code></td>
+</tr>
+<tr>
+<td><code>ideation transcript publish TRANSCRIPT --participants-agreed [--keep-raw] [--title TITLE] [--user EMAIL]</code></td>
+<td>Writes the reviewed transcript as a session of <code>kind: transcript</code> (redactions applied, dropped turns removed, speakers from the mapping, <code>consent: {by, at}</code> and <code>source</code> recorded) and deletes <code>transcripts/&lt;id&gt;/</code> unless <code>--keep-raw</code>. Refuses, naming the labels, while one is not mapped, and refuses, naming the count and the first ids, while a suggested redaction is pending (the title included), and refuses without <code>--participants-agreed</code>, which says the people in the meeting agreed to the transcript being kept in this knowledge base</td>
+</tr>
+<tr>
+<td><code>ideation transcript discard TRANSCRIPT [--user EMAIL]</code></td>
+<td>Deletes an unpublished transcript's folder</td>
+</tr>
+<tr>
+<td><code>ideation transcript extract SESSION [--plan] [--budget-usd USD] [--user EMAIL]</code></td>
+<td>Draws questions, ideas, hypotheses, assumptions, and decisions out of a published transcript session in batches of <code>[ideation] transcript_batch_turns</code> turns (overlapping by 3), with no reply calls, and files <code>ideation-suggest</code> proposals that cite their turns, through the checks a conversation turn goes through. External and unknown speakers never become authors. Stops before a batch the budget cannot cover (default <code>[ideation] transcript_budget_usd</code>). <code>--plan</code> prints the batches and the estimated cost and calls no model</td>
+</tr>
+</tbody>
+</table>
+<h2 id="synthesis-and-upkeep">Synthesis and upkeep<a class="anchor" href="#synthesis-and-upkeep" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>brief [--since DATE] [--out FILE] [--budget-usd X] [--offline]</code></td>
+<td>Writes <code>briefs/&lt;date&gt;.md</code> on what moved since a date; never overwrites an earlier brief. <code>--offline</code> writes the computed skeleton without the model's prose</td>
+</tr>
+<tr>
+<td><code>synth concept|challenge SLUG [--budget-usd X]</code> or <code>synth --stale</code></td>
+<td>Regenerates a concept's state or a challenge's narrative</td>
+</tr>
+<tr>
+<td><code>delta ID... [--budget-usd X]</code> or <code>delta --missing</code></td>
+<td>Writes or rewrites the "What's new here" breakdown</td>
+</tr>
+<tr>
+<td><code>hygiene [--no-model] [--budget-usd X] [--offline]</code></td>
+<td>Vocabulary checks: near-duplicate labels, concepts that always co-occur, oversized concepts, stale candidates. Files merge, reparent, split, and retire proposals</td>
+</tr>
+<tr>
+<td><code>proposals [list|show|approve|reject] [ID] [--note TEXT] [--user EMAIL] [--target SLUG | --drop]</code></td>
+<td>The review loop. <code>--user</code> (default <code>ACADUS_USER</code>, else the repository's git email) is recorded as the author of a mapping that an approval writes. <code>--target</code> and <code>--drop</code> answer a <code>remap</code> proposal: the upstream entry the mapping should point to, or removing the mapping. <code>--target SLUG</code> also places a contributed concept or challenge whose parents (or scope concepts) are not in this knowledge base</td>
+</tr>
+<tr>
+<td><code>validate</code></td>
+<td>The full validation gate; a pass resets the attempt budget</td>
+</tr>
+<tr>
+<td><code>reindex</code></td>
+<td>Rebuilds the index from the files</td>
+</tr>
+</tbody>
+</table>
+<h2 id="serving-and-integrating">Serving and integrating<a class="anchor" href="#serving-and-integrating" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>serve mcp [--http] [--host H] [--port P] [--token T] [--layer LAYER] [--user EMAIL] [--read-only]</code></td>
+<td>The MCP server, on stdio or, with <code>--http</code>, as streamable HTTP at <code>/mcp</code> (default port 8422) behind an access token; see <a href="mcp.html">mcp.md</a>. <code>--user</code> names whose reading state <code>get</code>, <code>queue</code>, and <code>mark</code> use in a shared knowledge base. <code>--layer</code> is the layer selection a tool call uses when it names none (default: all, with upstreams). <code>--read-only</code> offers only the tools that neither write nor call a model (<a href="mcp.html#read-only-mode">mcp.md</a>)</td>
+</tr>
+<tr>
+<td><code>serve web [--host H] [--port P] [--token T] [--open] [--user EMAIL]</code></td>
+<td>The web UI and its JSON API; see <a href="web-ui.html">web-ui.md</a>. <code>--user</code> names whose reading state the UI shows and changes in a shared knowledge base</td>
+</tr>
+<tr>
+<td><code>serve server [--config FILE] [--host H] [--port P]</code></td>
+<td>The org server (needs the <code>server</code> extra), on 127.0.0.1:8480 by default; see <a href="server.html">server.md</a></td>
+</tr>
+<tr>
+<td><code>server init|user|group|kb|grant|token ... [--config FILE]</code></td>
+<td>The org server's admin commands; see <a href="server.html#the-admin-cli">server.md</a></td>
+</tr>
+<tr>
+<td><code>agent install|uninstall claude|codex [--scope user|project|local] [--docker CONTAINER] [--name NAME] [--read-only] [--dry-run]</code></td>
+<td>The skill and the MCP registration for Claude Code or Codex; <code>--read-only</code> (install only) registers the server as <code>serve mcp --read-only</code>; see <a href="agents.html">agents.md</a></td>
+</tr>
+<tr>
+<td><code>quartz export DIR</code></td>
+<td>Copies the records into a Quartz checkout, with a home page and a starter config</td>
+</tr>
+</tbody>
+</table>
+<h2 id="budgets">Budgets<a class="anchor" href="#budgets" title="Permanent link">#</a></h2>
+<p><code>--budget-usd</code> on any model-backed command stops starting calls once the
+run has spent that much. A call is started only when 1.5 times its estimate
+is still left, since a call cut off by <code>--max-budget-usd</code> is still billed
+for its input. Each call is also capped by <code>provider.max_budget_usd_per_call</code>.</p>
+    
+  </article>
+  <nav class="pager"><a href="architecture.html"><span>previous</span>Architecture</a><a href="configuration.html" style="text-align:right"><span>next</span>Configuration</a></nav>
+</main>
+</div>
+</body>
+</html>

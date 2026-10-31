@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The web UI#: acadus-kb</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-kb 2.1.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="architecture.html"><span class="n">03</span><span class="w">Architecture</span></a>
+  <a class="nav" href="cli.html"><span class="n">04</span><span class="w">Commands</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Configuration</span></a>
+  <a class="nav" href="paper-cache.html"><span class="n">06</span><span class="w">Paper cache</span></a>
+  <a class="nav" href="federation.html"><span class="n">07</span><span class="w">Subscriptions</span></a>
+  <a class="nav" href="vocabulary.html"><span class="n">08</span><span class="w">Vocabulary</span></a>
+  <a class="nav" href="ideation.html"><span class="n">09</span><span class="w">Ideation</span></a>
+  <a class="nav" href="mcp.html"><span class="n">10</span><span class="w">MCP server</span></a>
+  <a class="nav" href="agents.html"><span class="n">11</span><span class="w">Agents</span></a>
+  <a class="nav" href="web-ui.html" aria-current="page"><span class="n">12</span><span class="w">Web UI</span></a>
+  <a class="nav" href="deployment.html"><span class="n">13</span><span class="w">Deployment</span></a>
+  <a class="nav" href="server.html"><span class="n">14</span><span class="w">Org server</span></a>
+  <a class="nav" href="teams.html"><span class="n">15</span><span class="w">Teams</span></a>
+  <a class="nav" href="queries.html"><span class="n">16</span><span class="w">Queries</span></a>
+  <a class="nav" href="troubleshooting.html"><span class="n">17</span><span class="w">Troubleshooting</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-kb">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Web UI</b><span>docs/web-ui.md</span></div>
+    <h1 id="the-web-ui">The web UI<a class="anchor" href="#the-web-ui" title="Permanent link">#</a></h1>
+<pre><code class="language-sh">acadus-kb serve web --open
+</code></pre>
+<p>The server prints <code>http://127.0.0.1:8421/?token=...</code>. Opening that URL once
+sets a cookie for the browser; after that, <code>http://127.0.0.1:8421/</code> is
+enough. A browser without the cookie gets a page that asks for the token,
+which is <code>ACADUS_WEB_TOKEN</code> when set, or the one printed at start.</p>
+<p>The UI is plain HTML, CSS, and JavaScript served from the Python package,
+with no build step and no external requests: the three typefaces are
+bundled. <code>/</code> or cmd-K opens search from anywhere, the number keys 1 to 9 jump
+through the views, and the theme follows the system unless you pick light or
+dark at the bottom of the rail.</p>
+<h2 id="views">Views<a class="anchor" href="#views" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Today</td>
+<td>Counts, the reading queue, papers you are reading, challenges that moved, and what waits for you: proposals, papers without full text, candidates at the promotion threshold</td>
+</tr>
+<tr>
+<td>Drop</td>
+<td>A drop zone (the whole window accepts files) and a box for DOIs, arXiv ids, and URLs; the plan with its cost; possible duplicates; the stages as they run; past runs</td>
+</tr>
+<tr>
+<td>Papers</td>
+<td>Every paper, filtered by reading status and by text status (full, abstract-only, failed, pending, or all that need attention)</td>
+</tr>
+<tr>
+<td>Paper</td>
+<td>The card, claims with their quotes, "What's new here", concepts and challenges with evidence, related work both ways, your notes, the reading status, and for papers without full text the Source panel. A paper that arrived by contribution says who contributed it and when (concept and challenge pages too)</td>
+</tr>
+<tr>
+<td>Concepts</td>
+<td>The vocabulary as a tree with paper counts; the candidates at the threshold and what blocks each; the candidates below it</td>
+</tr>
+<tr>
+<td>Concept</td>
+<td>Definition, the synthesized state (established, contested, recent shifts), papers with their relation and quote, hierarchy, scoped challenges</td>
+</tr>
+<tr>
+<td>Challenges</td>
+<td>A board with one lane per status</td>
+</tr>
+<tr>
+<td>Challenge</td>
+<td>Status, statement, narrative, and the timeline of every paper's stance</td>
+</tr>
+<tr>
+<td>Contradictions</td>
+<td>Claim pairs side by side with both quotes, filterable by concept</td>
+</tr>
+<tr>
+<td>Traverse</td>
+<td>One column per hop: each click opens the neighbours of what you picked, grouped by relation, with the quote behind the edge</td>
+</tr>
+<tr>
+<td>Ask</td>
+<td>A question answered by Claude Code or by acadus-kb's own agent harness, over this knowledge base's read tools, streamed, with numbered citations and the tool trace</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>Open proposals with their rationale, evidence, and patch; approve or reject with a note. A <code>map-concept</code> proposal shows the two entries side by side, and a <code>remap</code> proposal lists the entries to point the mapping at (<a href="vocabulary.html">vocabulary.md</a>). A contribution (<code>contribute-paper</code>, <code>contribute-concept</code>) shows who sent it, the record, its claims with their quotes, the shared team notes, and whether its card is reused or must be paid for (with the estimate), and a concept whose parents are not here gets a picker for one (<a href="teams.html#contributing-and-reviewing-in-detail">teams.md</a>). On the org server it also lists "My contributions": what you sent to this knowledge base and its status</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="A paper record" src="images/paper.png" /></p>
+<h2 id="layers">Layers<a class="anchor" href="#layers" title="Permanent link">#</a></h2>
+<p>A knowledge base that subscribes to upstreams (<a href="federation.html">federation.md</a>)
+shows where each record comes from. The Papers view lists every subscription
+with its source, when it was last pulled and how many papers it holds, and a
+Pull button (and Pull all) that runs <code>acadus-kb pull</code> as a job; a mirror whose
+access was lost carries a "access lost" tag with the date, and one whose last
+pull failed says so. A Layer filter next to the reading and text filters
+limits the list to <code>local</code> or one upstream (the default is all of them), and
+its counts follow the papers shown from each layer. Each row has a badge for
+its layer, and a paper that another layer holds as well says "also in hax" with
+a link to that copy.</p>
+<p><img alt="The Papers view with subscriptions, a layer filter, badges, and &quot;also in&quot;" src="images/federation-papers.png" /></p>
+<p>Search (<code>/</code>) badges each hit the same way. An upstream's paper opens at
+<code>#/paper/&lt;id&gt;?layer=hax</code>, and every link inside that page (concepts,
+challenges, related papers, claims) stays in the layer. The reading buttons mark
+the paper in your own overlay, "Your notes" shows <code>overlay/notes/hax/&lt;id&gt;.md</code>,
+and the team's own notes from the upstream are shown separately. "Copy into my
+KB" first shows what the copy will do, whether the card can come from the
+upstream and what a card made here would cost, then runs <code>acadus-kb copy</code>, and
+opens the new paper. A paper this knowledge base already has shows "In my KB"
+instead. The other views (Concepts, Challenges, Contradictions, Traverse, Today)
+show this knowledge base; open an upstream's concept or challenge from one of
+its papers to see it in its layer. Ask has a Layers choice: all, local, or one
+upstream.</p>
+<p>When you have <a href="vocabulary.html">vocabulary mappings</a>, a concept or challenge page
+has a Mappings section: each mapping with the upstream's badge, its predicate in
+words ("same as", "close to", "broader than", "narrower than", "related to"),
+who made it and how, and a link to the other entry. An upstream's concept shows
+the entries of yours that map to it. The Review view shows a proposed mapping
+with both definitions, the shared papers, and the confidence.</p>
+<p><img alt="A concept page with its mappings to two upstreams" src="images/vocabulary-mappings.png" /></p>
+<p><img alt="An upstream's paper with the copy confirmation" src="images/federation-paper.png" /></p>
+<p><img alt="Search with layer badges" src="images/federation-search.png" /></p>
+<h2 id="adding-papers">Adding papers<a class="anchor" href="#adding-papers" title="Permanent link">#</a></h2>
+<p>Drop PDFs or <code>.bib</code> files anywhere on the page, or paste ids. The plan step
+shows how many papers, model calls, dollars, and minutes the run will take,
+and lists every staged item that may already be in the knowledge base:</p>
+<ul>
+<li><strong>Same paper</strong> (a matching id or file): the item's file and ids are added
+  to the existing record; no new paper is made.</li>
+<li><strong>Likely duplicate</strong> (a near-identical title with a shared author, at most
+  a year apart): choose Skip, Attach to the existing paper, or Add as new.
+  Skip is preselected. Attaching a PDF to a paper that has only its abstract
+  gives that paper its full text.</li>
+<li>
+<p><strong>Possible duplicate</strong> (similar titles otherwise): shown for information;
+  Add as new is preselected.</p>
+</li>
+<li>
+<p><strong>A card may already exist</strong> (the paper cache has a card for another text
+  of the same work, for example an arXiv v1 when you add v3, or a preprint when
+  you add the journal version): the plan names the relation in words, shows the
+  two titles, how alike the texts are, how many of the cached card's quotes
+  your text will have to contain, who carded it and when, and what reusing
+  it saves. Choose <strong>Reuse this card</strong>, <strong>Card it fresh</strong>, or <strong>Different
+  paper</strong>. Without a choice, the paper waits for your decision in Review under
+  <code>cache.near_hit = "ask"</code>, and nothing is paid for it. Similarity and quotes
+  are checked once the text is fetched; the plan says so.</p>
+</li>
+</ul>
+<p><img alt="A near hit on the Drop page" src="images/near-hit-drop.png" /></p>
+<p>Run sync starts <code>acadus-kb add</code> with your choices and streams its stages
+and model calls. When it finishes, each new paper's "What's new here"
+headline is listed, with how many cards the cache supplied and how many
+papers wait for your decision.</p>
+<p><img alt="Drop" src="images/drop.png" /></p>
+<p>A paper that has text and no card yet shows its near hits on its page, above
+the delta, with the same fields and the same three choices:</p>
+<p><img alt="The Source panel with a near hit" src="images/near-hit-source.png" /></p>
+<p>In Review, a <code>reuse-card</code> proposal shows the same block, with Approve and
+Reject:</p>
+<p><img alt="A reuse-card proposal in Review" src="images/near-hit-review.png" /></p>
+<p>What each answer does, the fields, and the policies are in
+<a href="paper-cache.html#choosing-in-the-web-ui">paper-cache.md</a>.</p>
+<h2 id="healing-a-paper">Healing a paper<a class="anchor" href="#healing-a-paper" title="Permanent link">#</a></h2>
+<p>A paper whose text is <code>abstract-only</code> or <code>failed</code> has thin or no extracted
+content. Its page opens with a Source panel that lists every source the text
+ladder tried and why each failed, and offers four fixes:</p>
+<ul>
+<li><strong>Retry the ladder</strong>, for a paper that failed while offline or before a
+  source was configured.</li>
+<li><strong>Upload the PDF</strong>, from your own access.</li>
+<li><strong>Set a DOI, arXiv id, or PDF URL</strong>, then retry.</li>
+<li><strong>Paste the text</strong>, for anything else.</li>
+</ul>
+<p>Each fix runs <code>acadus-kb heal</code> for that paper alone: acquire, a fresh card,
+resolve, link, and delta. The panel shows what a card is likely to cost
+before you start (the median of the cards this knowledge base already
+paid for). A source that belongs to another paper (the same PDF, text, or
+id) stops the heal and files a dedupe proposal instead, since the two
+records are the same paper. A <code>human_reviewed</code> paper is never changed.</p>
+<p>The Papers view's "needs attention" filter lists every such paper, with a
+Retry all button that runs <code>acadus-kb sync --retry-failed</code>.</p>
+<p><img alt="The Source panel" src="images/source.png" /></p>
+<h2 id="promotion">Promotion<a class="anchor" href="#promotion" title="Permanent link">#</a></h2>
+<p>The Concepts view separates candidates at the threshold from those below
+it. Each row at the threshold says what blocks it: a missing definition,
+parent, statement, or registered scope concept; an open alias proposal; or,
+for a challenge, that only addressing papers support it. Complete and
+promote runs <code>acadus-kb promote</code> for that candidate; Complete all runs it for
+every one. A challenge waiting for review links to its proposal.</p>
+<p><img alt="Candidates at the threshold" src="images/concepts-pending.png" /></p>
+<h2 id="ask">Ask<a class="anchor" href="#ask" title="Permanent link">#</a></h2>
+<p>Ask answers a question from the knowledge base's read tools (<code>search</code>,
+<code>get</code>, <code>neighbors</code>, <code>path</code>, <code>challenges</code>, <code>contradictions</code>, <code>timeline</code>,
+<code>queue</code>, <code>sql</code>). Three engines can run it, chosen by <code>web.ask_engine</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>web.ask_engine</code></th>
+<th>What runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto</code> (default)</td>
+<td><code>claude -p</code> when <code>provider.kind</code> is <code>claude-cli</code>, <code>codex exec</code> when it is <code>codex-cli</code>, and the harness for <code>anthropic-sdk</code> and <code>openai-compatible</code></td>
+</tr>
+<tr>
+<td><code>claude-cli</code></td>
+<td><code>claude -p</code> with this knowledge base's MCP server attached and only its read tools allowed. It needs its own Claude Code login (or <code>ANTHROPIC_API_KEY</code>), whatever <code>provider.kind</code> is. It uses <code>provider.model_synth</code> and <code>provider.effort</code>, as it always has</td>
+</tr>
+<tr>
+<td><code>codex-cli</code></td>
+<td><code>codex exec</code> with the same MCP server and read tools, approved in advance so the run never waits for a prompt. It needs a Codex login and uses <code>provider.model_ask</code> at <code>provider.effort_ask</code>. Codex's code mode stays on for Ask, since current models call MCP tools through it; the shell tool stays off and the sandbox read-only. Codex shows each reply when it is complete, so text arrives a message at a time. The run stops after <code>web.ask_max_turns</code> tool calls or <code>web.ask_timeout_s</code> seconds; <code>web.ask_budget_usd</code> does not apply, since Codex reports no cost</td>
+</tr>
+<tr>
+<td><code>harness</code></td>
+<td>acadus-kb's own tool loop over the configured provider, with no CLI. It uses <code>provider.model_ask</code> (default <code>claude-opus-5-5</code>) at <code>provider.effort_ask</code> (<code>high</code>). It is an error with <code>provider.kind = "claude-cli"</code> or <code>"codex-cli"</code>, which have no chat API</td>
+</tr>
+</tbody>
+</table>
+<p>The harness gives the model the tool definitions, runs each tool call in
+process (the same code the MCP server runs), and answers every call of a turn
+before the next model call. A tool that fails, a tool name that does not
+exist, and arguments that are not a JSON object come back to the model as an
+error result, so it can correct itself. Text streams to the page as the model
+writes it. The loop stops at <code>web.ask_max_turns</code> model turns (default 16),
+at <code>web.ask_budget_usd</code> spent (default $1.00, checked after each turn), or at
+<code>web.ask_timeout_s</code> seconds (default 600); a run that stops this way keeps
+what the model had written and shows a note above the answer. The harness
+needs <code>provider.model_ask</code> under <code>[pricing]</code> so it can price turns, and says
+which key to add when it is missing. With JetBrains Central, Claude models
+(Opus 5.5 for Ask) are reached through the Anthropic wire, which is
+<code>provider.kind = "anthropic-sdk"</code>; see
+<a href="getting-started.html#running-without-claude-code">getting-started.md</a>.</p>
+<p>Answers cite <code>[[paper#cN]]</code> ids, which render as numbered links to the claim
+and its quote. Each exchange is saved under <code>.acadus-kb/asks/</code> and listed
+under Earlier, whichever engine ran it; the footer of an answer names the
+engine and model. Scope a question to a paper, concept, or challenge with the
+"Ask about it" button on its page. <code>acadus-kb ask</code> runs the same engines from
+a terminal (<a href="cli.html">cli.md</a>).</p>
+<h2 id="extension-views">Extension views<a class="anchor" href="#extension-views" title="Permanent link">#</a></h2>
+<p>A knowledge base that enables an extension (<a href="architecture.html#extensions">architecture.md</a>)
+gets what the extension adds to the UI, and nothing else changes: with none
+enabled the page, the rail, and every view are as described above.</p>
+<ul>
+<li>The extension's JSON routes are <code>/api/x/&lt;name&gt;/...</code> and its files
+  <code>/x/&lt;name&gt;/&lt;file&gt;</code>. <code>serve web</code> mounts those of the extensions the KB enables
+  when it starts, so a KB that enables nothing has exactly the core routes;
+  an <code>extensions enable</code> made while it runs needs a restart before the
+  extension's routes exist, and an extension disabled while it runs answers 404
+  on the next request. For an extension's routes, JSON bodies of POST, PUT,
+  PATCH, and DELETE are parsed as on the org server, and a handler that misses a
+  field answers 400. Core routes answer as they always did: a handler that
+  misses a field is a 500.</li>
+<li>The page loads each script the extension declares (<code>web_scripts</code>) after
+  <code>api.js</code> and before <code>app.js</code>. A script calls <code>AcadusExt.register({name, nav,
+  views})</code>: <code>nav</code> is <code>[{path, label}]</code> for entries that follow the core ones in
+  the rail, and <code>views</code> maps a path to <code>render({path, rest, params})</code>, which
+  returns HTML, or <code>{html, mount}</code> as a core view does. A view is at
+  <code>#/x/&lt;name&gt;/&lt;path&gt;</code> (the empty path is the extension's front page; a key
+  that is a prefix of the address, <code>memos</code> for <code>memos/a</code>, gets the rest in
+  <code>rest</code>). <code>app.js</code> takes over the registrations the script queued before it
+  loaded (the same <code>AcadusExt</code> object, now live), so the order of the scripts
+  does not matter, and a <code>register</code> after the page rendered redraws the rail
+  and, if the open page is the extension's, its view. Nav and views are
+  checked at registration, labels are escaped, and a view that throws shows a
+  small error box in its place; a broken extension never stops the rail or a
+  core view.</li>
+<li><code>AcadusExt.ui</code> gives a view the helpers the core views use (<code>api</code>, <code>esc</code>,
+  <code>enc</code>, <code>sectionHead</code>, <code>link</code>, <code>toast</code>, <code>plural</code>, <code>trunc</code>, <code>human</code>, <code>fmtDate</code>,
+  <code>ago</code>, <code>statusTag</code>, <code>can</code>, <code>$</code>, <code>$$</code>, and <code>reload</code> to render the page again,
+  and the markdown, citation, and link helpers <code>md</code>, <code>inline</code>, <code>answerHtml</code>,
+  <code>href</code>, <code>layerTag</code>, <code>quote</code>, <code>usd</code>, <code>paperShort</code>, <code>labelOf</code>, and <code>kindOf</code>).
+  Read it inside <code>render</code>, not when the script loads. <code>api.x("&lt;name&gt;")</code> has
+  <code>get(path, params)</code>, <code>post(path, body)</code>, and <code>put(path, body)</code> for the
+  extension's own routes. A route that starts a model run answers <code>{id}</code>, and
+  <code>api.run(api.x("&lt;name&gt;").post(...), onEvent)</code> reads its stream the way Ask
+  does and returns a cancel function. The org server lets only the person who
+  started the run read it. On the Python side a route function can call
+  <code>env.start_run(request, kind, run)</code> to stream a run (<code>run(emit)</code> ends with an
+  event that has <code>final: true</code>) and <code>env.wrote(request, message)</code> after a
+  write, which the org server uses to commit the change.</li>
+<li>A script may also pass <code>proposals: {kind: render(p)}</code> to <code>register</code>. The
+  Review page shows the returned HTML under the summary of an open proposal of
+  that kind (an extension's kinds are prefixed with its name, so the core
+  kinds render exactly as before), and a renderer that throws is skipped.</li>
+<li>A script that needs styles can add a <code>&lt;link&gt;</code> to a stylesheet of its package
+  (<code>x/&lt;name&gt;/&lt;file&gt;.css</code>, served like the script) when it loads. The ideation
+  page does.</li>
+<li>Ideation is the extension that ships with acadus-kb: its views, the Review
+  summaries, and its JSON routes are described in
+  <a href="ideation.html#in-the-web-ui">ideation.md</a>.</li>
+<li><code>GET /api/overview</code> has an <code>extensions</code> list (<code>name</code>, <code>version</code>, <code>nav</code>) only
+  when one is enabled.</li>
+</ul>
+<h2 id="security">Security<a class="anchor" href="#security" title="Permanent link">#</a></h2>
+<ul>
+<li>The server binds to 127.0.0.1 unless <code>--host</code> says otherwise. Bind to
+  <code>0.0.0.0</code> only inside a container whose port is published on loopback.</li>
+<li>Every request needs the session token, as the <code>acadus_token_&lt;port&gt;</code> cookie
+  or the <code>X-Acadus-Token</code> header, and a loopback <code>Host</code>, so another page open
+  in the browser cannot drive the server. The cookie is named per port
+  because browsers share cookies across the ports of one host; several
+  knowledge bases served side by side keep their own sessions that way.</li>
+<li>Uploads accept only <code>.pdf</code> and <code>.bib</code> files up to 80 MB. They land in
+  <code>inbox/</code> (Drop) or <code>.acadus-kb/uploads/</code> (heal). No request takes a
+  filesystem path from the browser, except staged inbox files the server
+  itself named.</li>
+<li>Writes run as <code>acadus-kb</code> subprocesses and take the same writer lock as
+  the CLI.</li>
+</ul>
+<p>For a server other people reach, put it behind a TLS reverse proxy; see
+<a href="deployment.html">deployment.md</a>.</p>
+<h2 id="on-the-org-server">On the org server<a class="anchor" href="#on-the-org-server" title="Permanent link">#</a></h2>
+<p>The org server (<a href="server.html">server.md</a>) serves this UI for each hosted
+knowledge base at <code>/kb/&lt;slug&gt;/</code>, behind its own sign-in. What changes:</p>
+<ul>
+<li>There is no access token: you sign in to the server (single sign-on, the
+  proxy, or the token form) and the server checks your role on the
+  knowledge base for every request. A knowledge base you cannot read answers
+  "not found".</li>
+<li>The rail shows who is signed in, your role, a switcher to your other
+  knowledge bases, and links to "My tokens" and, for admins, the admin
+  pages. Controls your role cannot use are hidden; the server refuses them
+  in any case.</li>
+<li>In a shared knowledge base, a paper shows <strong>team notes</strong> (its <code>## Notes</code>,
+  edited by maintainers) and <strong>my notes</strong> (yours alone), each with an edit
+  button. Reading status, Today's counts, the queue, and Ask history are
+  yours.</li>
+<li>Add, heal, promote, and retry run as server jobs, one at a time per
+  knowledge base; Drop shows "queued" while another job runs.</li>
+<li>Review lists your own contributions to the knowledge base ("My
+  contributions") with their status, for contributors and up; maintainers
+  approve or reject contributions there like any proposal.</li>
+<li>Ask runs on the server's provider and key, never <code>claude -p</code>; its history
+  is kept per person on the server, not under <code>.acadus-kb/asks/</code>.</li>
+<li>Every request that changes something sends the CSRF token from
+  <code>/api/me</code> as <code>X-CSRF-Token</code>.</li>
+<li>The footer shows the server's provider and model and the knowledge base's
+  address, not a folder path.</li>
+<li>Hosted knowledge bases use the server's paper cache without any setting.
+  Choosing on a near hit in a paper's Source panel needs the maintainer role
+  (readers and contributors see the hit); choices on the Drop page need the
+  contributor role. The rail links to the server's Ledger page
+  (<a href="server.html#ledger">server.md</a>).</li>
+</ul>
+<h2 id="json-api">JSON API<a class="anchor" href="#json-api" title="Permanent link">#</a></h2>
+<p>All endpoints are under <code>/api</code>, return JSON, and need the token. On the org
+server they are under <code>/kb/&lt;slug&gt;/api/</code>, each with a minimum role
+(<a href="server.html#roles-per-route">server.md</a>), plus <code>PUT /kb/&lt;slug&gt;/api/notes/{id}</code>
+and <code>PUT /kb/&lt;slug&gt;/api/team-notes/{id}</code> (<code>{text}</code>) for notes, and
+<code>/kb/&lt;slug&gt;/api/contributions</code> and <code>/kb/&lt;slug&gt;/api/contribute</code> for
+contributions (<a href="server.html#contributions">server.md</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Returns or does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/overview</code></td>
+<td>Name, version, model, counts, recent runs, typical card cost; <code>extensions</code> when the KB enables any</td>
+</tr>
+<tr>
+<td><code>GET /api/nodes</code></td>
+<td>Every node id, kind, label, status, and year, for labels and hover cards</td>
+</tr>
+<tr>
+<td><code>GET /api/papers?status=&amp;text=&amp;sort=&amp;layer=</code></td>
+<td>Papers, filtered by reading status and text status (<code>attention</code> for abstract-only and failed). With upstreams each row has a <code>layer</code> and possibly <code>also_in</code>, and <code>layer</code> (<code>local</code>, an upstream, <code>all</code>) limits the rows</td>
+</tr>
+<tr>
+<td><code>.../api/x/&lt;name&gt;/...</code>, <code>GET /x/&lt;name&gt;/&lt;file&gt;</code></td>
+<td>What an enabled extension declares (<a href="#extension-views">Extension views</a>); absent for a KB that does not enable it</td>
+</tr>
+<tr>
+<td><code>GET /api/get/{id}?layer=</code></td>
+<td>A record, as <code>acadus-kb get</code> returns it; with an upstream's <code>layer</code>, that layer's record with your reading block and notes</td>
+</tr>
+<tr>
+<td><code>GET /api/neighbors/{id}?relation=&amp;direction=&amp;depth=&amp;layer=</code></td>
+<td>Typed neighbours with evidence, in this knowledge base unless <code>layer</code> names an upstream</td>
+</tr>
+<tr>
+<td><code>GET /api/search?q=&amp;kind=&amp;limit=&amp;layer=</code></td>
+<td>Search results; with upstreams, from every layer unless <code>layer</code> limits them</td>
+</tr>
+<tr>
+<td><code>GET /api/concepts?layer=</code></td>
+<td>The registry with paper counts, and every pending candidate with its blockers</td>
+</tr>
+<tr>
+<td><code>GET /api/challenges?status=&amp;about=&amp;layer=</code>, <code>GET /api/contradictions?about=&amp;layer=</code>, <code>GET /api/timeline/{slug}?layer=</code>, <code>GET /api/queue?n=&amp;layer=</code></td>
+<td>As the commands of the same names. The first three read this knowledge base unless <code>layer</code> is given; the queue reads every layer</td>
+</tr>
+<tr>
+<td><code>GET /api/upstreams</code></td>
+<td>Each subscription: source, whether and when it was pulled, its HEAD, paper and concept counts, whether access was lost</td>
+</tr>
+<tr>
+<td><code>POST /api/pull</code></td>
+<td><code>{name}</code> (or <code>{}</code> for every upstream): start <code>acadus-kb pull</code>; returns a stream id</td>
+</tr>
+<tr>
+<td><code>POST /api/copy</code></td>
+<td><code>{ref}</code> with <code>ref</code> as <code>upstream:paper_id</code>: start <code>acadus-kb copy</code> and return a stream id. With <code>{ref, plan: true}</code> it returns the plan at once: whether the card comes from the upstream, what a fresh card would cost, or that the paper is already here</td>
+</tr>
+<tr>
+<td><code>GET /api/source/{id}</code></td>
+<td>A paper's text status, its last acquire log, and the card cost estimate</td>
+</tr>
+<tr>
+<td><code>GET /api/near-hits/{id}</code></td>
+<td>The paper cache's near hits for a paper (each with the relation, versions, similarity, quote survival, who carded it, and the <code>reuse-card</code> proposal behind it, if any), and the paper's open <code>reuse-card</code> proposals. <code>hits</code> is empty when no cache is configured or <code>cache.near_hit</code> is <code>off</code></td>
+</tr>
+<tr>
+<td><code>POST /api/near-hits/{id}</code></td>
+<td><code>{key, choice}</code> with <code>choice</code> <code>reuse</code>, <code>fresh</code>, or <code>different</code>: files the <code>reuse-card</code> proposal if the sync has not, then approves (<code>reuse</code>) or rejects it</td>
+</tr>
+<tr>
+<td><code>GET /api/proposals</code></td>
+<td>Open and recently resolved proposals. An open contribution also has <code>contribution</code>: <code>contributor</code>, <code>kind</code>, <code>item</code>, <code>existing</code> (the paper or entry it would merge into), and for a paper <code>card</code> (<code>action</code>: <code>reuse</code>, <code>contributed</code>, <code>pay</code>, or <code>keep</code>, with <code>reason</code> and <code>estimate_usd</code>), <code>claims</code>, <code>concepts</code>, <code>challenges</code>, <code>model</code>, <code>has_pdf</code>, <code>team_notes</code>; for a concept <code>links</code> (each parent and its slug here, or null)</td>
+</tr>
+<tr>
+<td><code>POST /api/proposals/{id}/approve</code>, <code>.../reject</code></td>
+<td>Decide a proposal (<code>{note}</code>; <code>{choice: {target: SLUG}}</code> places a contributed concept or answers a <code>remap</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/mark</code></td>
+<td><code>{paper_id, status, layer}</code>. In a shared knowledge base the status is the signed-in user's (<code>serve web --user EMAIL</code>); <code>/api/papers</code>, <code>/api/get/{id}</code>, <code>/api/queue</code>, and <code>/api/overview</code> then show that user's reading state</td>
+</tr>
+<tr>
+<td><code>POST /api/inbox</code></td>
+<td>Upload one file (multipart <code>file</code>) into <code>inbox/</code></td>
+</tr>
+<tr>
+<td><code>POST /api/unstage</code></td>
+<td>Remove a staged inbox file (<code>{path}</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/plan</code></td>
+<td><code>{items}</code>: the plan, its cost, possible duplicates, and <code>near_hits</code> (each with the <code>item</code> it belongs to and the <code>origin</code> a choice refers to)</td>
+</tr>
+<tr>
+<td><code>POST /api/jobs</code></td>
+<td><code>{items, decisions}</code>: start <code>acadus-kb add</code>; returns a stream id. <code>decisions</code> maps a duplicate's origin to <code>skip</code>, <code>add</code>, or <code>attach:&lt;paper id&gt;</code>, and <code>near:&lt;origin&gt;</code> to <code>reuse</code>, <code>fresh</code>, or <code>different</code></td>
+</tr>
+<tr>
+<td><code>POST /api/heal</code></td>
+<td><code>{paper_id, action, value}</code> with action <code>retry</code>, <code>pdf</code>, <code>doi</code>, <code>arxiv</code>, <code>url</code>, or <code>text</code>; returns a stream id</td>
+</tr>
+<tr>
+<td><code>POST /api/heal-upload</code></td>
+<td>Upload a PDF for a heal (multipart <code>file</code>); returns its name for <code>action: pdf</code></td>
+</tr>
+<tr>
+<td><code>POST /api/retry-failed</code></td>
+<td>Start <code>acadus-kb sync --retry-failed</code>; returns a stream id</td>
+</tr>
+<tr>
+<td><code>POST /api/promote</code></td>
+<td><code>{kind, key}</code> for one candidate, or <code>{}</code> for all; returns a stream id</td>
+</tr>
+<tr>
+<td><code>POST /api/ask</code></td>
+<td><code>{question, about, layer}</code>; <code>layer</code> is the selection the question's tool calls use by default. Returns a stream id</td>
+</tr>
+<tr>
+<td><code>GET /api/asks</code></td>
+<td>Saved questions and answers</td>
+</tr>
+<tr>
+<td><code>GET /api/stream/{id}</code></td>
+<td>Server-sent events for a job or a question, replayed from the start</td>
+</tr>
+<tr>
+<td><code>GET /healthz</code></td>
+<td><code>ok</code>, without a token, for container health checks</td>
+</tr>
+</tbody>
+</table>
+    
+  </article>
+  <nav class="pager"><a href="agents.html"><span>previous</span>Agents</a><a href="deployment.html" style="text-align:right"><span>next</span>Deployment</a></nav>
+</main>
+</div>
+</body>
+</html>
